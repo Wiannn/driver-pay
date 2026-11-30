@@ -448,7 +448,7 @@ function driverCard(driver) {
   var payout = Math.ceil(salary - 1e-9);
   var payStrong =
     '<strong>' + yuan(payout) + '</strong>' +
-    (payout !== salary ? '<em class="pay-origin">原值 ' + yuan(salary) + '</em>' : '');
+    (payout !== salary ? '<em class="pay-origin">实际 ' + yuan(salary) + '</em>' : '');
   return (
     '<article class="driver-card" data-driver-id="' + driver.id + '">' +
     '<div class="dc-head">' +
