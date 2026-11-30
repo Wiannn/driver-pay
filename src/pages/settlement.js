@@ -289,24 +289,29 @@ function computeSettlement(month) {
     var manual = (db.settle_manual || {})[driver.id + '|' + month] || {};
     var manualKm = typeof manual.km === 'number';
     var manualCommission = typeof manual.commission === 'number';
+    var manualDays = typeof manual.days === 'number';
+    var manualFuel = typeof manual.actual_fuel === 'number';
     var km = manualKm ? round2(manual.km) : tripKm;
     var commission = manualCommission ? round2(manual.commission) : tripCommission;
-    var actualFuel = trunc2(
-      fuelRows.reduce(function (sum, item) {
-        return sum + Number(item.liters);
-      }, 0)
-    );
+    var days = manualDays ? round2(manual.days) : dayCount;
+    var actualFuel = manualFuel
+      ? round2(manual.actual_fuel)
+      : trunc2(
+          fuelRows.reduce(function (sum, item) {
+            return sum + Number(item.liters);
+          }, 0)
+        );
     var expectedFuel = round2(km * FUEL_PER_KM);
     var savedFuel = round2(expectedFuel - actualFuel);
     var savingAmount = round2(savedFuel * SAVING_PRICE);
-    var salary = round2(dayCount * DAILY_WAGE + commission + savingAmount);
+    var salary = round2(days * DAILY_WAGE + commission + savingAmount);
 
     return {
       id: driver.id,
       name: driver.name,
       plate: driver.plate,
       phone: driver.phone,
-      days: dayCount,
+      days: days,
       rest_days: restDays,
       weather_days: weatherDays,
       repair_days: repairDays,
@@ -314,6 +319,8 @@ function computeSettlement(month) {
       commission: commission,
       manual_km: manualKm,
       manual_commission: manualCommission,
+      manual_days: manualDays,
+      manual_fuel: manualFuel,
       expected_fuel: expectedFuel,
       actual_fuel: actualFuel,
       saved_fuel: savedFuel,
@@ -411,7 +418,7 @@ function editStat(label, value, field, manual) {
   return (
     '<div class="stat stat-edit" data-edit="' +
     field +
-    '" title="双击可手动输入，清空后恢复按趟次汇总">' +
+    '" title="双击可手动输入，清空后恢复自动汇总">' +
     '<label>' +
     label +
     (manual ? '<em class="manual-tag">手动</em>' : '') +
@@ -435,12 +442,12 @@ function driverCard(driver) {
     '<div class="dc-pay"><span>本月工资</span><strong>' + yuan(driver.salary) + '</strong></div>' +
     '</div>' +
     '<div class="stat-grid">' +
-    stat('上班天数', driver.days + ' 天') +
+    editStat('上班天数', driver.days + ' 天', 'days', driver.manual_days) +
     stat('出勤工资', yuan0(dayWage)) +
     editStat('总公里数', fmt0(driver.km) + ' km', 'km', driver.manual_km) +
     editStat('提成合计', yuan0(driver.commission), 'commission', driver.manual_commission) +
     stat('应加油量', fmt2(driver.expected_fuel) + ' L') +
-    stat('实际加油量', fmt2(driver.actual_fuel) + ' L') +
+    editStat('实际加油量', fmt2(driver.actual_fuel) + ' L', 'actual_fuel', driver.manual_fuel) +
     stat('节油量', fmt2(driver.saved_fuel) + ' L', negative ? 'warn' : '') +
     stat('节油奖励', yuan(driver.saving_amount), negative ? 'warn' : 'good') +
     '</div>' +
@@ -497,7 +504,7 @@ function startSettleManualEdit(driverId, field, cell) {
     }
     if (!Object.keys(target).length) delete store[key];
     saveLocal();
-    toast(raw === '' ? '已恢复按趟次汇总' : '已保存手动值');
+    toast(raw === '' ? '已恢复自动汇总' : '已保存手动值');
     renderSettlement();
   };
   input.addEventListener('keydown', function (event) {
@@ -854,14 +861,16 @@ function importBackup(event) {
       sheet.rows.push([]);
       sheet.rows.push([B('结算汇总')]);
       sheet.rows.push([H('项目'), H('数值')]);
-      sheet.rows.push([S('上班天数'), INT(driver.days)]);
+      sheet.rows.push([S('上班天数'), N(driver.days)]);
       sheet.rows.push([S('休息天数'), INT(driver.rest_days)]);
       sheet.rows.push([S('台风天数'), INT(driver.weather_days)]);
       sheet.rows.push([S('修车天数'), INT(driver.repair_days)]);
-      if (driver.manual_km || driver.manual_commission) {
+      if (driver.manual_days || driver.manual_km || driver.manual_commission || driver.manual_fuel) {
         var manualParts = [];
+        if (driver.manual_days) manualParts.push('上班天数');
         if (driver.manual_km) manualParts.push('公里数');
         if (driver.manual_commission) manualParts.push('提成');
+        if (driver.manual_fuel) manualParts.push('实际加油量');
         sheet.rows.push([S('数据来源'), S('手动录入（' + manualParts.join('、') + '）')]);
       }
       sheet.rows.push([S('总公里数'), N(driver.km)]);
