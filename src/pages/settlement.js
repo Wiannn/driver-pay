@@ -111,6 +111,7 @@ definePage('settlement', {
   display: block;
   margin-top: 2px;
   font-size: 11.5px;
+  font-style: normal;
   font-weight: 400;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
