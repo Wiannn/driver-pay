@@ -81,6 +81,10 @@ definePage('fuel', {
         <input type="number" id="fuelLiters" step="0.01" min="0.01" placeholder="0.00" required>
       </div>
       <div class="field">
+        <label for="fuelCost">费用（元）</label>
+        <input type="number" id="fuelCost" step="0.01" min="0" placeholder="可不填">
+      </div>
+      <div class="field">
         <label for="fuelNote">备注</label>
         <input type="text" id="fuelNote" maxlength="60" placeholder="可选">
       </div>
@@ -155,11 +159,13 @@ function saveFuel(event) {
       driver_id: $('fuelDriver').value,
       place: $('fuelPlace').value,
       liters: $('fuelLiters').value,
+      cost: $('fuelCost').value,
       note: $('fuelNote').value,
     });
     ensureMonth(record.date);
     toast('加油记录已保存');
     $('fuelLiters').value = '';
+    $('fuelCost').value = '';
     $('fuelNote').value = '';
     renderPage();
     $('fuelLiters').focus();

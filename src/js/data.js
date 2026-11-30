@@ -159,10 +159,18 @@
     var place = String(input.place || '').trim();
     if (place !== '加油站' && place !== '仓库') throw new Error('加油地点只能是加油站或仓库');
     var liters = parseNumber(input.liters, '加油升数', 0.01);
+    // 费用可留空，留空记 0
+    var cost = 0;
+    var costRaw = String(input.cost == null ? '' : input.cost).trim();
+    if (costRaw !== '') {
+      cost = Number(costRaw);
+      if (isNaN(cost) || cost < 0) throw new Error('费用必须是不小于 0 的数字');
+      cost = round2(cost);
+    }
     var record = {
       id: newId(), date: date, driver_id: driverId,
       place: place, liters: round2(liters),
-      cost: 0,
+      cost: cost,
       note: String(input.note || '').trim(),
       updated_by: operatorName(), updated_at: nowStamp(),
     };
