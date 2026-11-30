@@ -26,6 +26,10 @@ definePage('fuel', {
         cursor: text;
         white-space: nowrap;
       }
+      .data-table .fuel-liters {
+        cursor: text;
+        white-space: nowrap;
+      }
       .data-table .fuel-note {
         color: var(--ink);
         cursor: text;
@@ -129,6 +133,12 @@ definePage('fuel', {
         editFuelNote(noteCell);
         return;
       }
+      var litersCell = event.target.closest('.fuel-liters[data-fuel]');
+      if (litersCell) {
+        event.preventDefault();
+        editFuelLiters(litersCell);
+        return;
+      }
       var cell = event.target.closest('.fuel-cost[data-fuel]');
       if (!cell) return;
       event.preventDefault();
@@ -195,7 +205,8 @@ function renderFuel() {
         esc(item.date) + '</td>' +
         '<td>' + esc(driver ? driver.name : '—') + '</td>' +
         '<td>' + esc(item.place) + '</td>' +
-        '<td class="num">' + fmt2(item.liters) + '</td>' +
+        '<td class="num fuel-liters" data-fuel="' + item.id + '" title="双击编辑升数">' +
+        fmt2(item.liters) + '</td>' +
         '<td class="fuel-cost" data-fuel="' + item.id + '">' +
         yuanInt(item.cost) + '</td>' +
         '<td class="fuel-note" data-fuel="' + item.id + '" title="双击编辑备注">' +
@@ -312,6 +323,57 @@ function editFuelNote(cell) {
     var value = input.value.trim();
     if (value !== oldNote) {
       record.note = value;
+      record.updated_by = operatorName();
+      record.updated_at = nowStamp();
+      saveLocal();
+    }
+    renderFuel();
+  }
+  input.addEventListener('blur', finish);
+  input.addEventListener('keydown', function (event) {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      input.blur();
+    }
+    if (event.key === 'Escape') {
+      done = true;
+      renderFuel();
+    }
+  });
+}
+
+/* 双击升数单元格 → 内联改升数（必须大于 0），回车/失焦保存，Esc 取消 */
+function editFuelLiters(cell) {
+  var record = findFuelRecord(cell);
+  if (!record) return;
+
+  var oldValue = Number(record.liters) || 0;
+  var input = document.createElement('input');
+  input.type = 'text';
+  input.inputMode = 'decimal';
+  input.value = String(oldValue);
+  input.className = 'inline-edit';
+  input.placeholder = '升数';
+
+  cell.innerHTML = '';
+  cell.appendChild(input);
+  input.focus();
+  input.select();
+
+  var done = false;
+  function finish() {
+    if (done) return;
+    done = true;
+    var raw = input.value.replace(/[^0-9.]/g, '');
+    var value = raw === '' ? 0 : Number(raw);
+    if (isNaN(value) || value <= 0) {
+      renderFuel();
+      toast('升数必须大于 0', 'error');
+      return;
+    }
+    value = round2(value);
+    if (value !== oldValue) {
+      record.liters = value;
       record.updated_by = operatorName();
       record.updated_at = nowStamp();
       saveLocal();
