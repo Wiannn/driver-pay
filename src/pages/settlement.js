@@ -106,6 +106,17 @@ definePage('settlement', {
   letter-spacing: -0.2px;
 }
 
+/* 实发工资进位后的原值：灰色小字附在蓝色工资下面 */
+.dc-pay .pay-origin {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+
 .stat-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -431,6 +442,12 @@ function editStat(label, value, field, manual) {
 function driverCard(driver) {
   var negative = Number(driver.saved_fuel) < 0;
   var dayWage = Number(driver.days) * DAILY_WAGE;
+  // 实发工资向上取整（发钱不会给小数），原值用灰色小字附在下面
+  var salary = round2(Number(driver.salary) || 0);
+  var payout = Math.ceil(salary - 1e-9);
+  var payStrong =
+    '<strong>' + yuan(payout) + '</strong>' +
+    (payout !== salary ? '<em class="pay-origin">原值 ' + yuan(salary) + '</em>' : '');
   return (
     '<article class="driver-card" data-driver-id="' + driver.id + '">' +
     '<div class="dc-head">' +
@@ -439,7 +456,7 @@ function driverCard(driver) {
     '<span class="plate">' + esc(driver.plate) + '</span>' +
     (driver.phone ? '<span class="dot">·</span>' + esc(driver.phone) : '') +
     '</p></div>' +
-    '<div class="dc-pay"><span>本月工资</span><strong>' + yuan(driver.salary) + '</strong></div>' +
+    '<div class="dc-pay"><span>本月工资</span>' + payStrong + '</div>' +
     '</div>' +
     '<div class="stat-grid">' +
     editStat('上班天数', driver.days + ' 天', 'days', driver.manual_days) +
