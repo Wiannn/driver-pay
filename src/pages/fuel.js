@@ -11,7 +11,7 @@ definePage('fuel', {
         min-width: 100px;
         white-space: nowrap;
       }
-      .data-table .fuel-cost input.inline-edit {
+      .fuel-table input.inline-edit {
         width: 100%;
         box-sizing: border-box;
         border: 1px solid var(--primary);
@@ -21,6 +21,23 @@ definePage('fuel', {
         color: var(--ink);
         outline: none;
         background: #fff;
+      }
+      .data-table .fuel-date {
+        cursor: text;
+        white-space: nowrap;
+      }
+      .data-table .fuel-note {
+        color: var(--ink);
+        cursor: text;
+        min-width: 120px;
+        max-width: 220px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .data-table .fuel-note:empty::before {
+        content: '—';
+        color: #ccc;
       }
       /* 与趟次录入表一致：每个单元格都有竖向框线 */
       .fuel-table th,
@@ -59,6 +76,10 @@ definePage('fuel', {
         <label for="fuelLiters">加油升数（升）</label>
         <input type="number" id="fuelLiters" step="0.01" min="0.01" placeholder="0.00" required>
       </div>
+      <div class="field">
+        <label for="fuelNote">备注</label>
+        <input type="text" id="fuelNote" maxlength="60" placeholder="可选">
+      </div>
       <div class="field field-submit">
         <button type="submit" class="btn btn-primary">保存加油</button>
       </div>
@@ -78,6 +99,7 @@ definePage('fuel', {
               <th>地点</th>
               <th class="num">升数（升）</th>
               <th>费用</th>
+              <th>备注</th>
               <th>更新人</th>
               <th>更新时间</th>
               <th class="op"></th>
@@ -93,8 +115,20 @@ definePage('fuel', {
     $('fuelForm').addEventListener('submit', saveFuel);
     // 选司机 = 只看这个司机的加油；不选 = 当月全部
     $('fuelDriver').addEventListener('change', renderFuel);
-    // 双击费用单元格 → 内联编辑
+    // 双击单元格 → 内联编辑（日期 / 费用 / 备注）
     $('fuelRows').addEventListener('dblclick', function (event) {
+      var dateCell = event.target.closest('.fuel-date[data-fuel]');
+      if (dateCell) {
+        event.preventDefault();
+        editFuelDate(dateCell);
+        return;
+      }
+      var noteCell = event.target.closest('.fuel-note[data-fuel]');
+      if (noteCell) {
+        event.preventDefault();
+        editFuelNote(noteCell);
+        return;
+      }
       var cell = event.target.closest('.fuel-cost[data-fuel]');
       if (!cell) return;
       event.preventDefault();
@@ -111,10 +145,12 @@ function saveFuel(event) {
       driver_id: $('fuelDriver').value,
       place: $('fuelPlace').value,
       liters: $('fuelLiters').value,
+      note: $('fuelNote').value,
     });
     ensureMonth(record.date);
     toast('加油记录已保存');
     $('fuelLiters').value = '';
+    $('fuelNote').value = '';
     renderPage();
     $('fuelLiters').focus();
   } catch (error) {
@@ -144,7 +180,7 @@ function renderFuel() {
       : db.fuel.length
         ? '本月还没有加油记录 · 试试切换月份（共有 ' + db.fuel.length + ' 笔历史数据）'
         : '还没有加油记录';
-    tbody.innerHTML = '<tr><td colspan="8" class="empty-cell">' + hint + '</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="9" class="empty-cell">' + hint + '</td></tr>';
     $('fuelSummary').textContent = '共 0 笔';
     return;
   }
@@ -155,12 +191,15 @@ function renderFuel() {
         return driverItem.id === item.driver_id;
       });
       return (
-        '<tr><td>' + esc(item.date) + '</td>' +
+        '<tr><td class="fuel-date" data-fuel="' + item.id + '" title="双击编辑日期">' +
+        esc(item.date) + '</td>' +
         '<td>' + esc(driver ? driver.name : '—') + '</td>' +
         '<td>' + esc(item.place) + '</td>' +
         '<td class="num">' + fmt2(item.liters) + '</td>' +
         '<td class="fuel-cost" data-fuel="' + item.id + '">' +
         yuanInt(item.cost) + '</td>' +
+        '<td class="fuel-note" data-fuel="' + item.id + '" title="双击编辑备注">' +
+        esc(item.note || '') + '</td>' +
         '<td>' + esc(item.updated_by || '—') + '</td>' +
         '<td>' + esc(item.updated_at || '—') + '</td>' +
         '<td class="op"><button type="button" class="link-danger" data-del-fuel="' +
@@ -185,12 +224,123 @@ function renderFuel() {
     '（加油站 ' + fmt2(station) + ' L / 仓库 ' + fmt2(depot) + ' L）';
 }
 
-/* 双击费用单元格 → 内联填数字（留空视为 0），回车/失焦保存，Esc 取消 */
-function editFuelCost(cell) {
+/* 双击日期单元格 → 内联改日期（跨月自动切换月份） */
+function editFuelDate(cell) {
+  var record = findFuelRecord(cell);
+  if (!record) return;
+
+  var oldDate = String(record.date || '');
+  var input = document.createElement('input');
+  input.type = 'date';
+  input.value = oldDate;
+  input.className = 'inline-edit';
+
+  cell.innerHTML = '';
+  cell.appendChild(input);
+  input.focus();
+
+  var done = false;
+  var pending = null;
+  function finish(save) {
+    if (done) return;
+    if (pending) { clearTimeout(pending); pending = null; }
+    done = true;
+    var value = input.value;
+    if (!save || !value || !validDate(value) || value === oldDate) {
+      renderFuel();
+      return;
+    }
+    record.date = value;
+    record.updated_by = operatorName();
+    record.updated_at = nowStamp();
+    saveLocal();
+    ensureMonth(value);
+    renderPage();
+    toast('日期已改为 ' + value);
+  }
+  /** 点原生日历弹层会触发假失焦，延迟一点，焦点回来就取消 */
+  function scheduleFinish() {
+    if (done) return;
+    if (pending) clearTimeout(pending);
+    pending = setTimeout(function () {
+      pending = null;
+      if (document.activeElement === input) return;
+      finish(true);
+    }, 200);
+  }
+  input.addEventListener('change', function () {
+    finish(true);
+  });
+  input.addEventListener('blur', scheduleFinish);
+  input.addEventListener('focus', function () {
+    if (pending) { clearTimeout(pending); pending = null; }
+  });
+  input.addEventListener('keydown', function (event) {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      finish(true);
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      finish(false);
+    }
+  });
+}
+
+/* 双击备注单元格 → 内联编辑，回车/失焦保存，Esc 取消 */
+function editFuelNote(cell) {
+  var record = findFuelRecord(cell);
+  if (!record) return;
+
+  var oldNote = String(record.note || '');
+  var input = document.createElement('input');
+  input.type = 'text';
+  input.maxLength = 60;
+  input.value = oldNote;
+  input.className = 'inline-edit';
+  input.placeholder = '备注';
+
+  cell.innerHTML = '';
+  cell.appendChild(input);
+  input.focus();
+  input.select();
+
+  var done = false;
+  function finish() {
+    if (done) return;
+    done = true;
+    var value = input.value.trim();
+    if (value !== oldNote) {
+      record.note = value;
+      record.updated_by = operatorName();
+      record.updated_at = nowStamp();
+      saveLocal();
+    }
+    renderFuel();
+  }
+  input.addEventListener('blur', finish);
+  input.addEventListener('keydown', function (event) {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      input.blur();
+    }
+    if (event.key === 'Escape') {
+      done = true;
+      renderFuel();
+    }
+  });
+}
+
+function findFuelRecord(cell) {
   var recordId = Number(cell.dataset.fuel);
-  var record = db.fuel.find(function (item) {
+  return db.fuel.find(function (item) {
     return item.id === recordId;
   });
+}
+
+/* 双击费用单元格 → 内联填数字（留空视为 0），回车/失焦保存，Esc 取消 */
+function editFuelCost(cell) {
+  var record = findFuelRecord(cell);
   if (!record) return;
 
   var oldValue = Number(record.cost) || 0;

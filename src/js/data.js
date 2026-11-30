@@ -163,6 +163,7 @@
       id: newId(), date: date, driver_id: driverId,
       place: place, liters: round2(liters),
       cost: 0,
+      note: String(input.note || '').trim(),
       updated_by: operatorName(), updated_at: nowStamp(),
     };
     db.fuel.push(record);
