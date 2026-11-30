@@ -892,7 +892,7 @@ function importBackup(event) {
       sheet.rows.push([B('加油明细')]);
       sheet.rows.push([H('日期'), H('地点'), H('升数（升）')]);
       driver.fuel.forEach(function (item) {
-        sheet.rows.push([S(item.date), S(item.place), N(item.liters)]);
+        sheet.rows.push([S(item.date), S(fuelPlaceLabel(item)), N(item.liters)]);
       });
       sheet.rows.push([TL('合计'), TL('共 ' + driver.fuel.length + ' 笔'), TN(driver.actual_fuel)]);
       sheets.push(sheet);

@@ -158,7 +158,9 @@
     if (!driver) throw new Error('请选择司机');
     var place = String(input.place || '').trim();
     if (place !== '加油站' && place !== '仓库') throw new Error('加油地点只能是加油站或仓库');
-    var liters = parseNumber(input.liters, '加油升数', 0.01);
+    // 抽油：地点固定仓库，升数按负值计入实际加油量
+    var isPump = !!input.pump;
+    var liters = parseNumber(input.liters, isPump ? '抽油升数' : '加油升数', 0.01);
     // 费用可留空，留空记 0
     var cost = 0;
     var costRaw = String(input.cost == null ? '' : input.cost).trim();
@@ -169,9 +171,10 @@
     }
     var record = {
       id: newId(), date: date, driver_id: driverId,
-      place: place, liters: round2(liters),
+      place: place, liters: isPump ? -round2(liters) : round2(liters),
       cost: cost,
       note: String(input.note || '').trim(),
+      is_pump: isPump,
       updated_by: operatorName(), updated_at: nowStamp(),
     };
     db.fuel.push(record);

@@ -30,6 +30,16 @@ definePage('fuel', {
         cursor: text;
         white-space: nowrap;
       }
+      .data-table .fuel-liters.is-pump {
+        color: var(--danger);
+      }
+      .pump-row {
+        display: flex;
+        gap: 8px;
+      }
+      .pump-row input {
+        width: 96px;
+      }
       .data-table .fuel-note {
         color: var(--ink);
         cursor: text;
@@ -91,6 +101,13 @@ definePage('fuel', {
       <div class="field field-submit">
         <button type="submit" class="btn btn-primary">保存加油</button>
       </div>
+      <div class="field">
+        <label for="fuelPumpLiters">抽油升数（升）</label>
+        <div class="pump-row">
+          <input type="number" id="fuelPumpLiters" step="0.01" min="0.01" placeholder="0.00">
+          <button type="button" class="btn" id="fuelPumpSave">保存抽油</button>
+        </div>
+      </div>
     </form>
 
     <div class="table-card">
@@ -121,6 +138,8 @@ definePage('fuel', {
 
   init: function () {
     $('fuelForm').addEventListener('submit', saveFuel);
+    // 抽油：共用表单里的日期和司机，地点固定仓库
+    $('fuelPumpSave').addEventListener('click', savePumpFuel);
     // 选司机 = 只看这个司机的加油；不选 = 当月全部
     $('fuelDriver').addEventListener('change', renderFuel);
     // 双击单元格 → 内联编辑（日期 / 费用 / 备注）
@@ -174,6 +193,26 @@ function saveFuel(event) {
   }
 }
 
+/* 保存抽油：日期和司机沿用表单，地点固定仓库，升数按负值计入实际加油量 */
+function savePumpFuel() {
+  try {
+    var record = addFuel({
+      date: $('fuelDate').value,
+      driver_id: $('fuelDriver').value,
+      place: '仓库',
+      liters: $('fuelPumpLiters').value,
+      pump: true,
+    });
+    ensureMonth(record.date);
+    toast('抽油记录已保存');
+    $('fuelPumpLiters').value = '';
+    renderPage();
+    $('fuelPumpLiters').focus();
+  } catch (error) {
+    toast(error.message, 'error');
+  }
+}
+
 function renderFuel() {
   var month = state.month;
   var driverId = $('fuelDriver').value;
@@ -210,8 +249,9 @@ function renderFuel() {
         '<tr><td class="fuel-date" data-fuel="' + item.id + '" title="双击编辑日期">' +
         esc(item.date) + '</td>' +
         '<td>' + esc(driver ? driver.name : '—') + '</td>' +
-        '<td>' + esc(item.place) + '</td>' +
-        '<td class="num fuel-liters" data-fuel="' + item.id + '" title="双击编辑升数">' +
+        '<td>' + esc(fuelPlaceLabel(item)) + '</td>' +
+        '<td class="num fuel-liters' + (item.is_pump ? ' is-pump' : '') +
+        '" data-fuel="' + item.id + '" title="双击编辑升数">' +
         fmt2(item.liters) + '</td>' +
         '<td class="fuel-cost" data-fuel="' + item.id + '">' +
         yuanInt(item.cost) + '</td>' +
@@ -225,20 +265,32 @@ function renderFuel() {
     })
     .join('');
 
-  var total = rows.reduce(function (sum, item) {
-    return sum + Number(item.liters);
-  }, 0);
-  var station = rows
-    .filter(function (item) {
-      return item.place === '加油站';
-    })
-    .reduce(function (sum, item) {
-      return sum + Number(item.liters);
-    }, 0);
-  var depot = total - station;
+  function sumBy(filter) {
+    return rows
+      .filter(filter)
+      .reduce(function (sum, item) {
+        return sum + Math.abs(Number(item.liters) || 0);
+      }, 0);
+  }
+  var station = sumBy(function (item) {
+    return !item.is_pump && item.place === '加油站';
+  });
+  var depot = sumBy(function (item) {
+    return !item.is_pump && item.place === '仓库';
+  });
+  var pump = sumBy(function (item) {
+    return !!item.is_pump;
+  });
+  var total = station + depot - pump;
   $('fuelSummary').innerHTML =
     '共 <b>' + rows.length + '</b> 笔 · 合计 ' + fmt2(total) + ' L' +
-    '（加油站 ' + fmt2(station) + ' L / 仓库 ' + fmt2(depot) + ' L）';
+    '（加油站 ' + fmt2(station) + ' L / 仓库 ' + fmt2(depot) + ' L / 抽油 ' +
+    fmt2(pump) + ' L）';
+}
+
+/** 地点展示：抽油记录固定显示仓库（抽油） */
+function fuelPlaceLabel(item) {
+  return item.is_pump ? '仓库（抽油）' : item.place;
 }
 
 /* 双击日期单元格 → 内联改日期（跨月自动切换月份） */
@@ -353,7 +405,9 @@ function editFuelLiters(cell) {
   var record = findFuelRecord(cell);
   if (!record) return;
 
-  var oldValue = Number(record.liters) || 0;
+  // 抽油记录升数存负值，编辑时按正数输入
+  var isPump = !!record.is_pump;
+  var oldValue = Math.abs(Number(record.liters) || 0);
   var input = document.createElement('input');
   input.type = 'text';
   input.inputMode = 'decimal';
@@ -379,7 +433,7 @@ function editFuelLiters(cell) {
     }
     value = round2(value);
     if (value !== oldValue) {
-      record.liters = value;
+      record.liters = isPump ? -value : value;
       record.updated_by = operatorName();
       record.updated_at = nowStamp();
       saveLocal();
