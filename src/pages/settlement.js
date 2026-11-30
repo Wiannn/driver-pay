@@ -28,7 +28,7 @@ definePage('settlement', {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(540px, 1fr));
   gap: 18px;
-  align-items: start;
+  align-items: stretch;
 }
 
 .driver-card {
