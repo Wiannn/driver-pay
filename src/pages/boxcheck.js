@@ -611,13 +611,25 @@ function bcParseFile(file) {
       headerCol = found.c;
       sheetName = name;
 
+      // 箱号可能横向铺开（表头合并成一大格，箱号排在右侧多列）。
+      // 从表头列往右走，遇到下一个有表头的列就停下，得到箱号区的右边界。
+      var headerCells = rows[found.r] || [];
+      var endCol = found.c;
+      for (var k = found.c + 1; k < Math.min(headerCells.length, found.c + 16); k++) {
+        var headText = String(headerCells[k] == null ? '' : headerCells[k]).trim();
+        if (headText) break;
+        endCol = k;
+      }
+
       for (var i = found.r + 1; i < rows.length; i++) {
         var rowData = rows[i] || [];
-        var text = String(rowData[found.c] == null ? '' : rowData[found.c]).toUpperCase();
-        BC_BOX_RE.lastIndex = 0;
-        var match;
-        while ((match = BC_BOX_RE.exec(text))) {
-          boxes.push(match[0].replace(/\s+/g, ''));
+        for (var col = found.c; col <= endCol; col++) {
+          var text = String(rowData[col] == null ? '' : rowData[col]).toUpperCase();
+          BC_BOX_RE.lastIndex = 0;
+          var match;
+          while ((match = BC_BOX_RE.exec(text))) {
+            boxes.push(match[0].replace(/\s+/g, ''));
+          }
         }
       }
     });
