@@ -1,5 +1,5 @@
 /* ===== pages/boxcheck.js ===== */
-/* 箱号核对：按客户上传多类表（放单 / 运费 / 场地费 / 语录表），
+/* 箱号核对：按客户上传多类表（放单 / 运费 / 场地费 / 预录表），
    提取「箱号」列并比对各类别是否一一对应。 */
 'use strict';
 
@@ -7,7 +7,7 @@ var SHIP_CATS = [
   { id: 'release', name: '放单' },
   { id: 'freight', name: '运费' },
   { id: 'yard', name: '场地费' },
-  { id: 'quote', name: '语录表' },
+  { id: 'quote', name: '预录表' },
 ];
 
 var BC_LETTER = {
