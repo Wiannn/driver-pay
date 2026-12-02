@@ -165,6 +165,17 @@ definePage('settlement', {
   outline-offset: -1px;
 }
 
+/* 出勤工资：双击打开出勤登记弹窗 */
+.stat-att {
+  cursor: pointer;
+  border-radius: 8px;
+}
+
+.stat-att:hover {
+  outline: 1px dashed var(--primary);
+  outline-offset: -1px;
+}
+
 .manual-tag {
   font-style: normal;
   margin-left: 4px;
@@ -464,7 +475,8 @@ function driverCard(driver) {
     '</div>' +
     '<div class="stat-grid">' +
     editStat('上班天数', driver.days + ' 天', 'days', driver.manual_days) +
-    stat('出勤工资', yuan0(dayWage)) +
+    '<div class="stat stat-att" data-att="1" title="双击登记该司机本月出勤"><label>出勤工资</label><strong>' +
+    yuan0(dayWage) + '</strong></div>' +
     editStat('总公里数', fmt0(driver.km) + ' km', 'km', driver.manual_km) +
     editStat('提成合计', yuan0(driver.commission), 'commission', driver.manual_commission) +
     stat('应加油量', fmt2(driver.expected_fuel) + ' L') +
@@ -478,6 +490,13 @@ function driverCard(driver) {
 
 /** 双击卡片上的「总公里数 / 提成合计」进入手动输入 */
 function onSettleEditDblClick(event) {
+  var attCell = event.target.closest('[data-att]');
+  if (attCell) {
+    var attCard = attCell.closest('[data-driver-id]');
+    if (attCard) openAttendanceModal(Number(attCard.dataset.driverId), state.month);
+    return;
+  }
+
   var cell = event.target.closest('[data-edit]');
   if (!cell) return;
   var card = cell.closest('[data-driver-id]');

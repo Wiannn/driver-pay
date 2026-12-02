@@ -1,44 +1,65 @@
 /* ===== pages/attendance.js ===== */
-/* 出勤登记页：结构 + 事件 + 逻辑都在这个文件里 */
+/* 出勤登记：弹窗结构在 index.html 的 #attModal，这里放样式与逻辑。
+   弹窗由月度结算页双击「出勤工资」打开，司机与月份自动带入。 */
 'use strict';
 
-definePage('attendance', {
-  html: `
-    <div class="page-head">
-      <div>
-        <h2>出勤登记</h2>
-        <p class="sub">明确登记每位司机每一天的状态（上班 / 休息 / 台风 / 修车）。结算时的「上班天数」只统计「上班」状态，其余不计工资。</p>
-      </div>
-    </div>
+var ATT_MODAL_CSS = `
+.modal-att { width: 780px; }
+.modal-att .modal-body { padding: 14px 18px 18px; }
+.att-modal-meta { display: flex; align-items: baseline; gap: 12px; margin-bottom: 10px; font-size: 14px; font-weight: 600; }
+.att-modal-meta .att-month { font-size: 12.5px; font-weight: 500; color: var(--muted); }
+`;
 
-    <div class="attendance-controls">
-      <div class="attendance-control">
-        <label for="attMonth">月份</label>
-        <input type="month" id="attMonth" required>
-      </div>
-      <div class="attendance-control">
-        <label for="attDriver">司机</label>
-        <select id="attDriver" required></select>
-      </div>
-      <div class="attendance-legend">
-        <span class="legend-item"><i class="dot dot-work"></i>上班</span>
-        <span class="legend-item"><i class="dot dot-rest"></i>休息</span>
-        <span class="legend-item"><i class="dot dot-weather"></i>台风</span>
-        <span class="legend-item"><i class="dot dot-repair"></i>修车</span>
-        <span class="legend-item"><i class="dot dot-empty"></i>未登记</span>
-      </div>
-      <div class="attendance-control att-lock-ctrl">
-        <button type="button" class="btn btn-primary" id="attConfirmBtn">确认本月考勤</button>
-        <span class="att-lock-note" id="attLockNote"></span>
-      </div>
-    </div>
+function initAttendanceModal() {
+  var style = document.createElement('style');
+  style.setAttribute('data-page-style', 'attendance-modal');
+  style.textContent = ATT_MODAL_CSS + ATT_CALENDAR_CSS;
+  document.head.appendChild(style);
 
-    <div class="attendance-stats" id="attStats"></div>
+  $('attConfirmBtn').addEventListener('click', confirmAttMonth);
+  $('attModalClose').addEventListener('click', closeAttendanceModal);
+  $('attModal').addEventListener('click', function (event) {
+    if (event.target.id === 'attModal') closeAttendanceModal();
+  });
+  document.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape' && isAttModalOpen()) closeAttendanceModal();
+  });
 
-    <div class="calendar-wrap" id="calendarWrap"></div>
-  `,
+  // 月历格子点击委托
+  $('calendarWrap').addEventListener('click', function (e) {
+    var cell = e.target.closest('.cal-cell[data-date]');
+    if (!cell) return;
+    if (cell.classList.contains('other-month')) return;
+    toggleAttendance(cell.dataset.date);
+  });
+}
 
-  css: `
+/** 打开出勤弹窗：司机与月份由调用方直接带入，无需再选 */
+function openAttendanceModal(driverId, month) {
+  fillAttDriverSelect();
+  $('attMonth').value = month;
+  $('attDriver').value = String(driverId);
+
+  var driver = db.drivers.filter(function (d) { return d.id === driverId; })[0];
+  $('attMetaDriver').textContent = driver ? driver.name + ' · ' + driver.plate : '';
+  $('attMetaMonth').textContent = monthLabel(month);
+
+  renderAttCalendar();
+  $('attModal').classList.remove('is-hidden');
+}
+
+function closeAttendanceModal() {
+  $('attModal').classList.add('is-hidden');
+  // 弹窗里改过出勤，退回结算页时同步刷新工资
+  if (state.page === 'settlement') renderSettlement();
+}
+
+function isAttModalOpen() {
+  var modal = $('attModal');
+  return !!modal && !modal.classList.contains('is-hidden');
+}
+
+var ATT_CALENDAR_CSS = `
 .attendance-controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; margin-bottom: 12px; }
 .attendance-control label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
 .attendance-control input, .attendance-control select { height: 32px; padding: 0 9px; border: 1px solid var(--line); border-radius: 8px; background: #fff; font-family: inherit; font-size: 13px; outline: none; min-width: 140px; }
@@ -89,22 +110,7 @@ definePage('attendance', {
 .cal-cell.weather .cal-status { background: rgba(194,65,12,0.18); color: #c2410c; }
 .cal-cell.repair .cal-status { background: rgba(124,58,237,0.18); color: #7c3aed; }
 .cal-trip-mini { position: absolute; bottom: 2px; right: 3px; font-size: 10px; color: var(--muted); max-width: 90%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 4px; }
-  `,
-
-  init: function () {
-    $('attMonth').addEventListener('change', renderAttCalendar);
-    $('attDriver').addEventListener('change', renderAttCalendar);
-    $('attConfirmBtn').addEventListener('click', confirmAttMonth);
-
-    // 月历格子点击委托
-    $('calendarWrap').addEventListener('click', function (e) {
-      var cell = e.target.closest('.cal-cell[data-date]');
-      if (!cell) return;
-      if (cell.classList.contains('other-month')) return;
-      toggleAttendance(cell.dataset.date);
-    });
-  },
-});
+`;
 
 var ATT_STATUS = { work: '上班', rest: '休息', weather: '台风', repair: '修车' };
 var ATT_STATUS_CYCLE = ['work', 'rest', 'weather', 'repair']; // 点击循环顺序

@@ -23,6 +23,7 @@
     appStarted = true;
     mountPages();
     initDriversModal();
+    initAttendanceModal();
     loadDb();
 
     // 启动时强制把所有趟次日期的分钟归零（历史数据可能带分钟）
@@ -195,6 +196,10 @@
       toast('请先关闭司机管理窗口');
       return;
     }
+    if (isAttModalOpen()) {
+      toast('请先关闭出勤登记窗口');
+      return;
+    }
     if (!isManager() && STAFF_HIDDEN_PAGES[page]) {
       toast('员工模式无法查看该页面', 'error');
       return;
@@ -239,7 +244,6 @@
       if (state.page === 'settlement') return renderSettlement();
       if (state.page === 'trips') return renderTrips();
       if (state.page === 'fuel') return renderFuel();
-      if (state.page === 'attendance') return renderAttCalendar();
       if (state.page === 'map') return renderMapPage();
       if (state.page === 'drivers') return renderDriverTable();
     } catch (error) {
