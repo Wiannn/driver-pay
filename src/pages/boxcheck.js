@@ -57,7 +57,6 @@ definePage('boxcheck', {
       <div class="bc-tabs" id="bcTabs">
         <button type="button" data-filter="all" class="on">全部</button>
         <button type="button" data-filter="missing">缺失</button>
-        <button type="button" data-filter="extra">宽松表多出</button>
         <button type="button" data-filter="invalid">校验位异常</button>
       </div>
       <div class="table-card">
@@ -106,13 +105,10 @@ definePage('boxcheck', {
 .bc-table .badge { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 11.5px; }
 .bc-table .badge.ok { background: rgba(10, 143, 92, 0.12); color: #0a8f5c; }
 .bc-table .badge.missing { background: #fff1f0; color: #c2410c; }
-.bc-table .badge.extra { background: #f5f3ff; color: #7c3aed; }
 .bc-invalid { margin-left: 5px; color: #c2410c; font-size: 11px; }
 
-.bc-cat-list { display: flex; flex-direction: column; gap: 10px; margin: 6px 0 16px; }
+.bc-cat-list { display: flex; flex-direction: column; gap: 10px; margin: 6px 0 4px; }
 .bc-cat-item { display: flex; align-items: center; gap: 8px; font-size: 13.5px; }
-.bc-loose-row { display: flex; align-items: center; gap: 10px; font-size: 13px; }
-.bc-loose-row select { height: 32px; padding: 0 9px; border: 1px solid var(--line); border-radius: 8px; background: #fff; font-family: inherit; font-size: 13px; }
 
 .modal-narrow { width: 420px; }
 .bc-name-input { width: 100%; height: 38px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; font-family: inherit; font-size: 14px; outline: none; }
@@ -225,7 +221,6 @@ function bcSaveName() {
       id: 'c' + Date.now(),
       name: name,
       cats: SHIP_CATS.map(function (c) { return c.id; }),
-      loose: 'yard',
     };
     bcClients().push(client);
     bcState.clientId = client.id;
@@ -366,15 +361,7 @@ function bcAnalyze(client) {
     var dup = cats.filter(function (c) { return catMap[c.id][box] > 1; })
       .map(function (c) { return c.id; });
 
-    var status;
-    if (!missing.length) {
-      status = 'ok';
-    } else if (client.loose && missing.length === cats.length - 1 &&
-               present.length === 1 && present[0] === client.loose) {
-      status = 'extra';
-    } else {
-      status = 'missing';
-    }
+    var status = missing.length ? 'missing' : 'ok';
 
     return {
       box: box,
@@ -385,7 +372,7 @@ function bcAnalyze(client) {
       valid: bcValidBox(box),
     };
   }).sort(function (a, b) {
-    var rank = { missing: 0, extra: 1, ok: 2 };
+    var rank = { missing: 0, ok: 1 };
     if (rank[a.status] !== rank[b.status]) return rank[a.status] - rank[b.status];
     return a.box < b.box ? -1 : 1;
   });
@@ -393,7 +380,6 @@ function bcAnalyze(client) {
 
 function bcStatusText(client, row) {
   if (row.status === 'ok') return '齐全';
-  if (row.status === 'extra') return '仅' + bcCatName(client.loose) + '多出';
   return '缺' + row.missing.map(bcCatName).join('、');
 }
 
@@ -405,23 +391,15 @@ function renderBcSummary(client, rows) {
   });
 
   var missing = rows.filter(function (r) { return r.status === 'missing'; }).length;
-  var extra = rows.filter(function (r) { return r.status === 'extra'; }).length;
   var dup = rows.filter(function (r) { return r.dup.length > 0; }).length;
   var invalid = rows.filter(function (r) { return !r.valid; }).length;
 
   pills.push('<span class="pill' + (missing ? ' warn' : '') + '">缺失 <strong>' + missing + '</strong></span>');
-  if (client.loose) {
-    pills.push('<span class="pill info">' + bcCatName(client.loose) + '多出 <strong>' + extra + '</strong></span>');
-  }
   if (dup) pills.push('<span class="pill info">重复箱号 <strong>' + dup + '</strong></span>');
   if (invalid) pills.push('<span class="pill warn">校验位异常 <strong>' + invalid + '</strong></span>');
 
   $('bcSummary').innerHTML = pills.join('');
 
-  var extraBtn = $('bcTabs').querySelector('[data-filter="extra"]');
-  if (extraBtn) {
-    extraBtn.textContent = client.loose ? bcCatName(client.loose) + '多出' : '宽松表多出';
-  }
   Array.prototype.forEach.call($('bcTabs').querySelectorAll('button'), function (btn) {
     btn.classList.toggle('on', btn.dataset.filter === bcState.filter);
   });
@@ -435,7 +413,6 @@ function renderBcTable(client, rows) {
 
   var list = rows.filter(function (r) {
     if (bcState.filter === 'missing') return r.status === 'missing';
-    if (bcState.filter === 'extra') return r.status === 'extra';
     if (bcState.filter === 'invalid') return !r.valid;
     return true;
   });
@@ -470,12 +447,6 @@ function bcOpenConfig() {
       '> ' + c.name + '</label>';
   }).join('');
 
-  $('bcLooseSel').innerHTML = '<option value="">不允许（严格一致）</option>' +
-    SHIP_CATS.map(function (c) {
-      return '<option value="' + c.id + '">' + c.name + '</option>';
-    }).join('');
-  $('bcLooseSel').value = client.loose || '';
-
   $('bcConfigModal').classList.remove('is-hidden');
 }
 
@@ -498,9 +469,6 @@ function bcSaveConfig() {
 
   client.cats = SHIP_CATS.filter(function (c) { return checked.indexOf(c.id) >= 0; })
     .map(function (c) { return c.id; });
-
-  var loose = $('bcLooseSel').value;
-  client.loose = checked.indexOf(loose) >= 0 ? loose : '';
 
   saveLocal();
   bcCloseConfig();
