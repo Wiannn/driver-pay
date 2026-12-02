@@ -57,6 +57,7 @@ definePage('boxcheck', {
       <div class="bc-tabs" id="bcTabs">
         <button type="button" data-filter="all" class="on">全部</button>
         <button type="button" data-filter="missing">缺失</button>
+        <button type="button" data-filter="dup">重复箱号</button>
         <button type="button" data-filter="invalid">校验位异常</button>
       </div>
       <div class="table-card">
@@ -106,6 +107,8 @@ definePage('boxcheck', {
 .bc-table .badge.ok { background: rgba(10, 143, 92, 0.12); color: #0a8f5c; }
 .bc-table .badge.missing { background: #fff1f0; color: #c2410c; }
 .bc-invalid { margin-left: 5px; color: #c2410c; font-size: 11px; }
+.bc-dup { margin-left: 6px; padding: 0 6px; border-radius: 9px; background: #f5f3ff; color: #7c3aed; font-size: 11px; white-space: nowrap; }
+.bc-dup-n { margin-left: 3px; color: #7c3aed; font-size: 11px; }
 
 .bc-cat-list { display: flex; flex-direction: column; gap: 10px; margin: 6px 0 4px; }
 .bc-cat-item { display: flex; align-items: center; gap: 8px; font-size: 13.5px; }
@@ -359,7 +362,7 @@ function bcAnalyze(client) {
     var missing = cats.filter(function (c) { return !catMap[c.id][box]; })
       .map(function (c) { return c.id; });
     var dup = cats.filter(function (c) { return catMap[c.id][box] > 1; })
-      .map(function (c) { return c.id; });
+      .map(function (c) { return { id: c.id, count: catMap[c.id][box] }; });
 
     var status = missing.length ? 'missing' : 'ok';
 
@@ -413,6 +416,7 @@ function renderBcTable(client, rows) {
 
   var list = rows.filter(function (r) {
     if (bcState.filter === 'missing') return r.status === 'missing';
+    if (bcState.filter === 'dup') return r.dup.length > 0;
     if (bcState.filter === 'invalid') return !r.valid;
     return true;
   });
@@ -425,11 +429,22 @@ function renderBcTable(client, rows) {
 
   $('bcTbody').innerHTML = list.map(function (r) {
     var mark = r.valid ? '' : '<span class="bc-invalid" title="ISO 6346 校验位不通过">!</span>';
+    var dupMark = '';
+    if (r.dup.length) {
+      var tip = r.dup.map(function (d) {
+        return bcCatName(d.id) + ' 出现 ' + d.count + ' 次';
+      }).join('，');
+      dupMark = '<span class="bc-dup" title="' + esc(tip) + '">重复</span>';
+    }
     var cells = cats.map(function (c) {
       var has = r.present.indexOf(c.id) >= 0;
-      return '<td class="' + (has ? 'ok' : 'no') + '">' + (has ? '✓' : '—') + '</td>';
+      var times = 0;
+      r.dup.forEach(function (d) { if (d.id === c.id) times = d.count; });
+      var label = has ? '✓' : '—';
+      if (times > 1) label += '<span class="bc-dup-n">×' + times + '</span>';
+      return '<td class="' + (has ? 'ok' : 'no') + '">' + label + '</td>';
     }).join('');
-    return '<tr><td>' + esc(r.box) + mark + '</td>' + cells +
+    return '<tr><td>' + esc(r.box) + mark + dupMark + '</td>' + cells +
       '<td><span class="badge ' + r.status + '">' + esc(bcStatusText(client, r)) + '</span></td></tr>';
   }).join('');
 }
