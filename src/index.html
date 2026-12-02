@@ -28,6 +28,7 @@
       <button type="button" class="nav-btn" data-page="fuel">加油录入</button>
       <button type="button" class="nav-btn" data-page="map">地图</button>
       <button type="button" class="nav-btn" data-page="trips">趟次录入</button>
+      <button type="button" class="nav-btn" data-page="boxcheck">箱号核对</button>
     </nav>
   </aside>
 
@@ -87,6 +88,48 @@
 
   <!-- ========== 趟次录入 ========== -->
   <section class="page" id="page-trips"></section>
+
+  <!-- ========== 箱号核对 ========== -->
+  <section class="page" id="page-boxcheck"></section>
+
+  <!-- ========== 客户类别配置弹窗 ========== -->
+  <div class="modal-mask is-hidden" id="bcConfigModal">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>配置类别</h3>
+        <button type="button" class="modal-close" id="bcConfigClose">×</button>
+      </div>
+      <div class="modal-body">
+        <p class="cfg-hint">勾选该客户用到的表，只有勾选的类别参与比对。</p>
+        <div class="bc-cat-list" id="bcCatList"></div>
+        <div class="bc-loose-row">
+          <label for="bcLooseSel">允许偏多的类别</label>
+          <select id="bcLooseSel"></select>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" id="bcConfigCancel">取消</button>
+        <button type="button" class="btn btn-primary" id="bcConfigSave">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== 客户名称弹窗 ========== -->
+  <div class="modal-mask is-hidden" id="bcNameModal">
+    <div class="modal modal-narrow">
+      <div class="modal-head">
+        <h3 id="bcNameTitle">新增客户</h3>
+        <button type="button" class="modal-close" id="bcNameClose">×</button>
+      </div>
+      <div class="modal-body">
+        <input type="text" id="bcNameInput" class="bc-name-input" placeholder="客户名称" maxlength="30">
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" id="bcNameCancel">取消</button>
+        <button type="button" class="btn btn-primary" id="bcNameSave">确定</button>
+      </div>
+    </div>
+  </div>
 
   <!-- ========== 司机管理弹窗 ========== -->
   <div class="modal-mask is-hidden" id="driversModal">
@@ -204,6 +247,7 @@
 <script src="./js/pages.js"></script>
 <script src="./pages/settlement.js"></script>
 <script src="./pages/trips.js"></script>
+<script src="./pages/boxcheck.js"></script>
 <script src="./pages/fuel.js"></script>
 <script src="./pages/drivers.js"></script>
 <script src="./pages/attendance.js"></script>

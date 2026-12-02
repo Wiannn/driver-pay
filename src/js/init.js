@@ -243,6 +243,7 @@
     try {
       if (state.page === 'settlement') return renderSettlement();
       if (state.page === 'trips') return renderTrips();
+      if (state.page === 'boxcheck') return renderBoxCheck();
       if (state.page === 'fuel') return renderFuel();
       if (state.page === 'map') return renderMapPage();
       if (state.page === 'drivers') return renderDriverTable();

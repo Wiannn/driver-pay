@@ -284,6 +284,9 @@
       attendance: [],
       // 月度结算手动值：{ '司机id|YYYY-MM': { km, commission } }，优先于趟次汇总
       settle_manual: {},
+      // 箱号核对：客户列表 [{id, name, cats:[], loose}] 与上传记录 { '客户id|类别': [文件] }
+      ship_clients: [],
+      ship_docs: {},
     };
   }
 
@@ -746,6 +749,8 @@
         fuel: parsed.fuel,
         attendance: Array.isArray(parsed.attendance) ? parsed.attendance : [],
         settle_manual: parsed.settle_manual && typeof parsed.settle_manual === 'object' ? parsed.settle_manual : {},
+        ship_clients: Array.isArray(parsed.ship_clients) ? parsed.ship_clients : [],
+        ship_docs: parsed.ship_docs && typeof parsed.ship_docs === 'object' ? parsed.ship_docs : {},
       };
     } catch (error) {
       return defaultDb();
