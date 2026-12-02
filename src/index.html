@@ -29,7 +29,6 @@
       <button type="button" class="nav-btn" data-page="attendance">出勤登记</button>
       <button type="button" class="nav-btn" data-page="map">地图</button>
       <button type="button" class="nav-btn" data-page="trips">趟次录入</button>
-      <button type="button" class="nav-btn" data-page="drivers">司机信息</button>
     </nav>
   </aside>
 
@@ -60,8 +59,56 @@
   <!-- ========== 趟次录入 ========== -->
   <section class="page" id="page-trips"></section>
 
-  <!-- ========== 司机信息 ========== -->
-  <section class="page" id="page-drivers"></section>
+  <!-- ========== 司机管理弹窗 ========== -->
+  <div class="modal-mask is-hidden" id="driversModal">
+    <div class="modal modal-drivers">
+      <div class="modal-head">
+        <h3>司机管理</h3>
+        <button type="button" class="modal-close" id="driversModalClose">×</button>
+      </div>
+      <div class="modal-body">
+        <form class="entry-card" id="driverForm">
+          <input type="hidden" id="driverId">
+          <div class="field">
+            <label for="driverName">姓名</label>
+            <input type="text" id="driverName" placeholder="张三" required>
+          </div>
+          <div class="field">
+            <label for="driverPlate">车牌号</label>
+            <input type="text" id="driverPlate" placeholder="沪A12345" required>
+          </div>
+          <div class="field">
+            <label for="driverPhone">手机号</label>
+            <input type="text" id="driverPhone" placeholder="13800000000" inputmode="tel">
+          </div>
+          <div class="field field-submit">
+            <button type="submit" class="btn btn-primary" id="driverSubmit">添加司机</button>
+            <button type="button" class="btn btn-ghost is-hidden" id="driverCancel">取消</button>
+          </div>
+        </form>
+
+        <div class="table-card">
+          <div class="table-head">
+            <h3>司机名单</h3>
+            <span class="table-sum" id="driverSummary"></span>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>姓名</th>
+                  <th>车牌号</th>
+                  <th>手机号</th>
+                  <th class="op"></th>
+                </tr>
+              </thead>
+              <tbody id="driverRows"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- ========== 坐标设置弹窗 ========== -->
   <div class="modal-mask is-hidden" id="coordModal">

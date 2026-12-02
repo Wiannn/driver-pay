@@ -22,6 +22,7 @@
   function startApp() {
     appStarted = true;
     mountPages();
+    initDriversModal();
     loadDb();
 
     // 启动时强制把所有趟次日期的分钟归零（历史数据可能带分钟）
@@ -190,6 +191,10 @@
 
   /* ================= 页面 ================= */
   function switchPage(page) {
+    if (isDriversModalOpen()) {
+      toast('请先关闭司机管理窗口');
+      return;
+    }
     if (!isManager() && STAFF_HIDDEN_PAGES[page]) {
       toast('员工模式无法查看该页面', 'error');
       return;

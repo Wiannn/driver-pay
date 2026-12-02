@@ -1,62 +1,50 @@
 /* ===== pages/drivers.js ===== */
-/* 司机信息页：结构 + 事件 + 逻辑都在这个文件里 */
+/* 司机管理：弹窗结构在 index.html 的 #driversModal，这里只放样式与逻辑 */
 'use strict';
 
-definePage('drivers', {
-  html: `
-    <div class="page-head">
-      <div>
-        <h2>司机信息</h2>
-        <p class="sub">一人一车固定对应，结算时按司机归集。</p>
-      </div>
-    </div>
+var DRIVERS_MODAL_CSS = `
+.modal-drivers {
+  width: 760px;
+}
+.modal-drivers .modal-body {
+  padding: 16px 18px 20px;
+}
+`;
 
-    <form class="entry-card" id="driverForm">
-      <input type="hidden" id="driverId">
-      <div class="field">
-        <label for="driverName">姓名</label>
-        <input type="text" id="driverName" placeholder="张三" required>
-      </div>
-      <div class="field">
-        <label for="driverPlate">车牌号</label>
-        <input type="text" id="driverPlate" placeholder="沪A12345" required>
-      </div>
-      <div class="field">
-        <label for="driverPhone">手机号</label>
-        <input type="text" id="driverPhone" placeholder="13800000000" inputmode="tel">
-      </div>
-      <div class="field field-submit">
-        <button type="submit" class="btn btn-primary" id="driverSubmit">添加司机</button>
-        <button type="button" class="btn btn-ghost is-hidden" id="driverCancel">取消</button>
-      </div>
-    </form>
+function initDriversModal() {
+  var style = document.createElement('style');
+  style.setAttribute('data-page-style', 'drivers-modal');
+  style.textContent = DRIVERS_MODAL_CSS;
+  document.head.appendChild(style);
 
-    <div class="table-card">
-      <div class="table-head">
-        <h3>司机名单</h3>
-        <span class="table-sum" id="driverSummary"></span>
-      </div>
-      <div class="table-scroll">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>姓名</th>
-              <th>车牌号</th>
-              <th>手机号</th>
-              <th class="op"></th>
-            </tr>
-          </thead>
-          <tbody id="driverRows"></tbody>
-        </table>
-      </div>
-    </div>
-  `,
+  $('driverForm').addEventListener('submit', saveDriver);
+  $('driverCancel').addEventListener('click', resetDriverForm);
+  $('driversModalClose').addEventListener('click', closeDriversModal);
+  $('driversModal').addEventListener('click', function (event) {
+    if (event.target.id === 'driversModal') closeDriversModal();
+  });
 
-  init: function () {
-    $('driverForm').addEventListener('submit', saveDriver);
-    $('driverCancel').addEventListener('click', resetDriverForm);
-  },
-});
+  document.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape' && isDriversModalOpen()) closeDriversModal();
+  });
+}
+
+function openDriversModal() {
+  resetDriverForm();
+  renderDriverTable();
+  $('driversModal').classList.remove('is-hidden');
+}
+
+function closeDriversModal() {
+  $('driversModal').classList.add('is-hidden');
+  resetDriverForm();
+}
+
+/** 弹窗开着时不允许切换页面 */
+function isDriversModalOpen() {
+  var modal = $('driversModal');
+  return !!modal && !modal.classList.contains('is-hidden');
+}
 
 function renderDriverTable() {
   var tbody = $('driverRows');

@@ -11,6 +11,7 @@ definePage('settlement', {
       </div>
       <div class="page-tools">
         <div class="page-actions">
+          <button type="button" class="btn btn-ghost" id="driversBtn">司机管理</button>
           <button type="button" class="btn btn-ghost" id="backupBtn" title="数据只保存在这台电脑的浏览器里，换电脑前请先导出备份">导出备份</button>
           <button type="button" class="btn btn-ghost" id="restoreBtn" title="恢复备份会覆盖当前全部数据">恢复备份</button>
           <input type="file" id="restoreFile" accept=".json,application/json" hidden>
@@ -208,6 +209,8 @@ definePage('settlement', {
 
   init: function () {
     $('exportBtn').addEventListener('click', exportExcel);
+
+    $('driversBtn').addEventListener('click', openDriversModal);
 
     $('backupBtn').addEventListener('click', exportBackup);
     $('restoreBtn').addEventListener('click', function () {
