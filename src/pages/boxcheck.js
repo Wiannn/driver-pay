@@ -22,7 +22,7 @@ var BC_BOX_RE = /[A-Z]{4}\s?\d{7}/g;
 var BC_HEAD_RE = /(箱号|柜号|集装箱号|container)/i;
 
 var bcState = { clientId: '', filter: 'all', keyword: '', rows: [], page: 1, busy: false };
-var BC_PAGE_SIZE = 50;
+var BC_PAGE_SIZE = 30;
 var bcXlsxPromise = null;
 
 definePage('boxcheck', {
