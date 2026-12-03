@@ -128,6 +128,9 @@ definePage('boxcheck', {
 .bc-loading-sub { margin-top: 6px; min-height: 16px; font-size: 12px; color: #6b7280; word-break: break-all; }
 .bc-bar { height: 6px; margin-top: 15px; border-radius: 99px; background: #eef1f6; overflow: hidden; }
 .bc-bar > i { display: block; height: 100%; width: 0; border-radius: 99px; background: #2a5be0; transition: width .2s ease; }
+.bc-flag { width: 54px; text-align: center; }
+.bc-flagbox { width: 15px; height: 15px; cursor: pointer; accent-color: #dc2626; }
+.bc-table tr.is-abnormal td { background: #fff6f6; }
 
 .bc-cat-list { display: flex; flex-direction: column; gap: 10px; margin: 6px 0 4px; }
 .bc-cat-item { display: flex; align-items: center; gap: 8px; font-size: 13.5px; }
@@ -158,6 +161,18 @@ definePage('boxcheck', {
 
     $('bcUploads').addEventListener('click', bcUploadClick);
     $('bcUploads').addEventListener('change', bcUploadChange);
+
+    $('bcTbody').addEventListener('change', function (e) {
+      var box = e.target.closest('.bc-flagbox');
+      if (!box) return;
+      var client = bcCurrentClient();
+      if (!client) return;
+      var flags = bcFlags(client);
+      if (box.checked) flags[box.dataset.box] = 1;
+      else delete flags[box.dataset.box];
+      saveLocal();
+      box.closest('tr').classList.toggle('is-abnormal', box.checked);
+    });
 
     $('bcConfigClose').addEventListener('click', bcCloseConfig);
     $('bcConfigCancel').addEventListener('click', bcCloseConfig);
@@ -415,6 +430,11 @@ function bcStatusText(client, row) {
   return '缺' + row.missing.map(bcCatName).join('、');
 }
 
+function bcFlags(client) {
+  if (!client.flags || typeof client.flags !== 'object') client.flags = {};
+  return client.flags;
+}
+
 function bcSourcePlain(row) {
   return row.sources.map(function (s) {
     var labels = [];
@@ -452,7 +472,7 @@ function renderBcTable(client, rows) {
   var cats = bcEnabledCats(client);
   $('bcThead').innerHTML = '<tr><th>箱号</th>' +
     cats.map(function (c) { return '<th>' + c.name + '</th>'; }).join('') +
-    '<th>来源文件</th><th>状态</th></tr>';
+    '<th>来源文件</th><th>状态</th><th>异常</th></tr>';
 
   var list = rows.filter(function (r) {
     if (bcState.filter === 'missing') return r.status === 'missing';
@@ -462,7 +482,7 @@ function renderBcTable(client, rows) {
   });
 
   if (!list.length) {
-    $('bcTbody').innerHTML = '<tr><td colspan="' + (cats.length + 3) +
+    $('bcTbody').innerHTML = '<tr><td colspan="' + (cats.length + 4) +
       '" class="empty-cell">没有符合条件的箱号</td></tr>';
     return;
   }
@@ -496,9 +516,13 @@ function renderBcTable(client, rows) {
       return bcCatName(s.id) + '：' + s.files.map(function (f) { return f.name; }).join('、');
     }).join('\n');
 
-    return '<tr><td>' + esc(r.box) + mark + dupMark + '</td>' + cells +
+    var flagged = !!bcFlags(client)[r.box];
+
+    return '<tr' + (flagged ? ' class="is-abnormal"' : '') + '><td>' + esc(r.box) + mark + dupMark + '</td>' + cells +
       '<td class="bc-src" title="' + esc(srcTip) + '">' + srcText + '</td>' +
-      '<td><span class="badge ' + r.status + '">' + esc(bcStatusText(client, r)) + '</span></td></tr>';
+      '<td><span class="badge ' + r.status + '">' + esc(bcStatusText(client, r)) + '</span></td>' +
+      '<td class="bc-flag"><input type="checkbox" class="bc-flagbox" data-box="' + esc(r.box) + '"' +
+      (flagged ? ' checked' : '') + '></td></tr>';
   }).join('');
 }
 
@@ -757,12 +781,13 @@ function bcExport() {
   var cats = bcEnabledCats(client);
   var rows = bcAnalyze(client);
   var lines = [['箱号'].concat(cats.map(function (c) { return c.name; }))
-    .concat(['来源文件', '状态', '箱号校验'])];
+    .concat(['来源文件', '状态', '异常', '箱号校验'])];
 
   rows.forEach(function (r) {
     lines.push([r.box]
       .concat(cats.map(function (c) { return r.present.indexOf(c.id) >= 0 ? '有' : '无'; }))
-      .concat([bcSourcePlain(r), bcStatusText(client, r), r.valid ? '正常' : '校验位异常']));
+      .concat([bcSourcePlain(r), bcStatusText(client, r),
+        bcFlags(client)[r.box] ? '是' : '否', r.valid ? '正常' : '校验位异常']));
   });
 
   var csv = lines.map(function (line) {
