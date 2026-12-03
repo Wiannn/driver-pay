@@ -727,14 +727,25 @@ function bcParseFile(file) {
 
       for (var i = found.r + 1; i < rows.length; i++) {
         var rowData = rows[i] || [];
+        var rowBoxes = [];
         for (var col = found.c; col <= endCol; col++) {
           var text = String(rowData[col] == null ? '' : rowData[col]).toUpperCase();
           BC_BOX_RE.lastIndex = 0;
           var match;
           while ((match = BC_BOX_RE.exec(text))) {
-            boxes.push(match[0].replace(/\s+/g, ''));
+            rowBoxes.push(match[0].replace(/\s+/g, ''));
           }
         }
+        // 箱号列没填时，可能被误填到了别的列（如提单号列）。
+        // 同行其它列若整格就是一个校验位合法的箱号，补抓进来。
+        if (!rowBoxes.length) {
+          for (var c2 = 0; c2 < rowData.length; c2++) {
+            if (c2 >= found.c && c2 <= endCol) continue;
+            var cell = String(rowData[c2] == null ? '' : rowData[c2]).toUpperCase().replace(/[^A-Z0-9]/g, '');
+            if (bcValidBox(cell) && rowBoxes.indexOf(cell) < 0) rowBoxes.push(cell);
+          }
+        }
+        for (var b = 0; b < rowBoxes.length; b++) boxes.push(rowBoxes[b]);
       }
     });
 
