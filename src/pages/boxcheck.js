@@ -109,6 +109,8 @@ definePage('boxcheck', {
 .bc-invalid { margin-left: 5px; color: #c2410c; font-size: 11px; }
 .bc-dup { margin-left: 6px; padding: 0 6px; border-radius: 9px; background: #f5f3ff; color: #7c3aed; font-size: 11px; white-space: nowrap; }
 .bc-dup-n { margin-left: 3px; color: #7c3aed; font-size: 11px; }
+.bc-src { font-size: 11.5px; color: #6b7280; line-height: 1.7; }
+.bc-src-item { display: inline-block; margin-right: 8px; white-space: nowrap; }
 
 .bc-cat-list { display: flex; flex-direction: column; gap: 10px; margin: 6px 0 4px; }
 .bc-cat-item { display: flex; align-items: center; gap: 8px; font-size: 13.5px; }
@@ -340,15 +342,20 @@ function renderBcUploads(client) {
 function bcAnalyze(client) {
   var cats = bcEnabledCats(client);
   var catMap = {};
+  var srcMap = {};
 
   cats.forEach(function (cat) {
     var counts = {};
+    var srcs = {};
     bcFiles(client.id, cat.id).forEach(function (f) {
       (f.boxes || []).forEach(function (box) {
         counts[box] = (counts[box] || 0) + 1;
+        if (!srcs[box]) srcs[box] = [];
+        srcs[box].push({ name: f.name, month: f.month || '' });
       });
     });
     catMap[cat.id] = counts;
+    srcMap[cat.id] = srcs;
   });
 
   var all = {};
@@ -366,6 +373,10 @@ function bcAnalyze(client) {
 
     var status = missing.length ? 'missing' : 'ok';
 
+    var sources = present.map(function (cid) {
+      return { id: cid, files: srcMap[cid][box] || [] };
+    });
+
     return {
       box: box,
       present: present,
@@ -373,6 +384,7 @@ function bcAnalyze(client) {
       dup: dup,
       status: status,
       valid: bcValidBox(box),
+      sources: sources,
     };
   }).sort(function (a, b) {
     var rank = { missing: 0, ok: 1 };
@@ -384,6 +396,17 @@ function bcAnalyze(client) {
 function bcStatusText(client, row) {
   if (row.status === 'ok') return '齐全';
   return '缺' + row.missing.map(bcCatName).join('、');
+}
+
+function bcSourcePlain(row) {
+  return row.sources.map(function (s) {
+    var labels = [];
+    s.files.forEach(function (f) {
+      var label = f.month || f.name;
+      if (labels.indexOf(label) < 0) labels.push(label);
+    });
+    return bcCatName(s.id) + ' ' + labels.join('、');
+  }).join('；');
 }
 
 function renderBcSummary(client, rows) {
@@ -412,7 +435,7 @@ function renderBcTable(client, rows) {
   var cats = bcEnabledCats(client);
   $('bcThead').innerHTML = '<tr><th>箱号</th>' +
     cats.map(function (c) { return '<th>' + c.name + '</th>'; }).join('') +
-    '<th>状态</th></tr>';
+    '<th>来源文件</th><th>状态</th></tr>';
 
   var list = rows.filter(function (r) {
     if (bcState.filter === 'missing') return r.status === 'missing';
@@ -422,7 +445,7 @@ function renderBcTable(client, rows) {
   });
 
   if (!list.length) {
-    $('bcTbody').innerHTML = '<tr><td colspan="' + (cats.length + 2) +
+    $('bcTbody').innerHTML = '<tr><td colspan="' + (cats.length + 3) +
       '" class="empty-cell">没有符合条件的箱号</td></tr>';
     return;
   }
@@ -444,7 +467,20 @@ function renderBcTable(client, rows) {
       if (times > 1) label += '<span class="bc-dup-n">×' + times + '</span>';
       return '<td class="' + (has ? 'ok' : 'no') + '">' + label + '</td>';
     }).join('');
+    var srcText = r.sources.map(function (s) {
+      var labels = [];
+      s.files.forEach(function (f) {
+        var lb = f.month || f.name;
+        if (labels.indexOf(lb) < 0) labels.push(lb);
+      });
+      return '<span class="bc-src-item">' + bcCatName(s.id) + ' ' + esc(labels.join('、')) + '</span>';
+    }).join('');
+    var srcTip = r.sources.map(function (s) {
+      return bcCatName(s.id) + '：' + s.files.map(function (f) { return f.name; }).join('、');
+    }).join('\n');
+
     return '<tr><td>' + esc(r.box) + mark + dupMark + '</td>' + cells +
+      '<td class="bc-src" title="' + esc(srcTip) + '">' + srcText + '</td>' +
       '<td><span class="badge ' + r.status + '">' + esc(bcStatusText(client, r)) + '</span></td></tr>';
   }).join('');
 }
@@ -660,12 +696,12 @@ function bcExport() {
   var cats = bcEnabledCats(client);
   var rows = bcAnalyze(client);
   var lines = [['箱号'].concat(cats.map(function (c) { return c.name; }))
-    .concat(['状态', '箱号校验'])];
+    .concat(['来源文件', '状态', '箱号校验'])];
 
   rows.forEach(function (r) {
     lines.push([r.box]
       .concat(cats.map(function (c) { return r.present.indexOf(c.id) >= 0 ? '有' : '无'; }))
-      .concat([bcStatusText(client, r), r.valid ? '正常' : '校验位异常']));
+      .concat([bcSourcePlain(r), bcStatusText(client, r), r.valid ? '正常' : '校验位异常']));
   });
 
   var csv = lines.map(function (line) {
