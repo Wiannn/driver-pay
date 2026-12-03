@@ -21,7 +21,7 @@ var BC_BOX_RE = /[A-Z]{4}\s?\d{7}/g;
 /* 表头识别：箱号 / 柜号 / 集装箱号 / Container No. */
 var BC_HEAD_RE = /(箱号|柜号|集装箱号|container)/i;
 
-var bcState = { clientId: '', filter: 'all' };
+var bcState = { clientId: '', filter: 'all', busy: false };
 var bcXlsxPromise = null;
 
 definePage('boxcheck', {
@@ -69,6 +69,15 @@ definePage('boxcheck', {
         </div>
       </div>
     </div>
+
+    <div class="bc-loading is-hidden" id="bcLoading">
+      <div class="bc-loading-card">
+        <div class="bc-spinner"></div>
+        <div class="bc-loading-text" id="bcLoadingText">正在解析…</div>
+        <div class="bc-loading-sub" id="bcLoadingSub"></div>
+        <div class="bc-bar"><i id="bcBarFill"></i></div>
+      </div>
+    </div>
   `,
 
   css: `
@@ -111,6 +120,14 @@ definePage('boxcheck', {
 .bc-dup-n { margin-left: 3px; color: #7c3aed; font-size: 11px; }
 .bc-src { font-size: 11.5px; color: #6b7280; line-height: 1.7; }
 .bc-src-item { display: inline-block; margin-right: 8px; white-space: nowrap; }
+.bc-loading { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(17, 24, 39, .28); }
+.bc-loading-card { width: 330px; background: #fff; border-radius: 14px; padding: 24px 26px 22px; text-align: center; box-shadow: 0 20px 46px rgba(15, 23, 42, .22); }
+.bc-spinner { width: 30px; height: 30px; margin: 0 auto 14px; border: 3px solid #e5e7eb; border-top-color: #2a5be0; border-radius: 50%; animation: bc-spin .8s linear infinite; }
+@keyframes bc-spin { to { transform: rotate(360deg); } }
+.bc-loading-text { font-size: 14px; font-weight: 600; color: #111827; }
+.bc-loading-sub { margin-top: 6px; min-height: 16px; font-size: 12px; color: #6b7280; word-break: break-all; }
+.bc-bar { height: 6px; margin-top: 15px; border-radius: 99px; background: #eef1f6; overflow: hidden; }
+.bc-bar > i { display: block; height: 100%; width: 0; border-radius: 99px; background: #2a5be0; transition: width .2s ease; }
 
 .bc-cat-list { display: flex; flex-direction: column; gap: 10px; margin: 6px 0 4px; }
 .bc-cat-item { display: flex; align-items: center; gap: 8px; font-size: 13.5px; }
@@ -560,32 +577,76 @@ function bcUploadChange(e) {
 }
 
 function bcHandleFiles(catId, files) {
+  if (!files.length) return;
+  if (bcState.busy) { toast('正在解析，请稍候'); return; }
+
+  bcState.busy = true;
+  var clientId = bcState.clientId;
+  var total = files.length;
+  var done = 0;
+  var added = [];
+
+  bcShowProgress('正在加载解析组件…', '', 4);
+
   bcLoadXlsx().then(function () {
     var chain = Promise.resolve();
-    var added = [];
-    files.forEach(function (file) {
+    files.forEach(function (file, idx) {
       chain = chain.then(function () {
-        return bcParseFile(file).then(function (res) {
+        bcShowProgress('正在解析 ' + (idx + 1) + ' / ' + total, file.name,
+          4 + Math.round((idx / total) * 92));
+        return bcYield().then(function () {
+          return bcParseFile(file);
+        }).then(function (res) {
           if (!res.boxes.length) {
             toast(file.name + ' 没找到箱号', 'error');
           } else {
             added.push(res);
           }
+          done++;
+          bcShowProgress('已解析 ' + done + ' / ' + total, file.name,
+            4 + Math.round((done / total) * 92));
         });
       });
     });
-    return chain.then(function () {
-      if (!added.length) { renderBoxCheck(); return; }
-      var list = bcFiles(bcState.clientId, catId).slice();
+    return chain;
+  }).then(function () {
+    if (added.length) {
+      var list = bcFiles(clientId, catId).slice();
       added.forEach(function (r) { list.push(r); });
-      bcSetFiles(bcState.clientId, catId, list);
+      bcSetFiles(clientId, catId, list);
       saveLocal();
-      renderBoxCheck();
-      toast('已添加 ' + added.length + ' 个文件');
-    });
+    }
+    bcFinishParse();
+    renderBoxCheck();
+    if (added.length) toast('已添加 ' + added.length + ' 个文件');
   }).catch(function (err) {
+    bcFinishParse();
     toast(err && err.message ? err.message : '解析失败', 'error');
   });
+}
+
+function bcFinishParse() {
+  bcState.busy = false;
+  bcHideProgress();
+}
+
+function bcShowProgress(text, sub, percent) {
+  var el = $('bcLoading');
+  if (!el) return;
+  el.classList.remove('is-hidden');
+  $('bcLoadingText').textContent = text;
+  $('bcLoadingSub').textContent = sub || '';
+  $('bcBarFill').style.width = Math.max(0, Math.min(100, percent || 0)) + '%';
+}
+
+function bcHideProgress() {
+  var el = $('bcLoading');
+  if (el) el.classList.add('is-hidden');
+}
+
+// 让浏览器有机会把进度画出来，再开始同步解析
+function bcYield() {
+  return new Promise(function (resolve) { setTimeout(resolve, 40); });
 }
 
 function bcLoadXlsx() {
