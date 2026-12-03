@@ -21,7 +21,7 @@ var BC_BOX_RE = /[A-Z]{4}\s?\d{7}/g;
 /* 表头识别：箱号 / 柜号 / 集装箱号 / Container No. */
 var BC_HEAD_RE = /(箱号|柜号|集装箱号|container)/i;
 
-var bcState = { clientId: '', filter: 'all', busy: false };
+var bcState = { clientId: '', filter: 'all', keyword: '', rows: [], busy: false };
 var bcXlsxPromise = null;
 
 definePage('boxcheck', {
@@ -42,6 +42,10 @@ definePage('boxcheck', {
       <div class="bc-field">
         <label for="bcClientSelect">客户</label>
         <select id="bcClientSelect"></select>
+      </div>
+      <div class="bc-field">
+        <label for="bcSearch">搜索箱号</label>
+        <input type="search" id="bcSearch" placeholder="输入完整或部分箱号">
       </div>
       <button type="button" class="btn btn-ghost" id="bcClientAdd">新增客户</button>
       <button type="button" class="btn btn-ghost" id="bcClientConfig">配置类别</button>
@@ -85,6 +89,8 @@ definePage('boxcheck', {
 .bc-field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
 .bc-field select { height: 32px; padding: 0 9px; border: 1px solid var(--line); border-radius: 8px; background: #fff; font-family: inherit; font-size: 13px; min-width: 180px; outline: none; }
 .bc-field select:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(42, 91, 224, 0.1); }
+.bc-field input { height: 32px; width: 180px; padding: 0 9px; border: 1px solid var(--line); border-radius: 8px; background: #fff; font-family: inherit; font-size: 13px; outline: none; }
+.bc-field input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(42, 91, 224, 0.1); }
 .bc-empty { padding: 46px 0; text-align: center; color: var(--muted); font-size: 14px; }
 
 .bc-uploads { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin-bottom: 16px; }
@@ -144,7 +150,14 @@ definePage('boxcheck', {
     $('bcClientSelect').addEventListener('change', function () {
       bcState.clientId = this.value;
       bcState.filter = 'all';
+      bcState.keyword = '';
+      $('bcSearch').value = '';
       renderBoxCheck();
+    });
+    $('bcSearch').addEventListener('input', function () {
+      bcState.keyword = this.value.toUpperCase().replace(/\s+/g, '');
+      var client = bcCurrentClient();
+      if (client) renderBcTable(client, bcState.rows);
     });
     $('bcClientAdd').addEventListener('click', function () { bcOpenNameModal('add'); });
     $('bcClientRename').addEventListener('click', function () { bcOpenNameModal('rename'); });
@@ -345,9 +358,9 @@ function renderBoxCheck() {
   }
 
   renderBcUploads(client);
-  var rows = bcAnalyze(client);
-  renderBcSummary(client, rows);
-  renderBcTable(client, rows);
+  bcState.rows = bcAnalyze(client);
+  renderBcSummary(client, bcState.rows);
+  renderBcTable(client, bcState.rows);
 }
 
 function renderBcUploads(client) {
@@ -475,6 +488,7 @@ function renderBcTable(client, rows) {
     '<th>来源文件</th><th>状态</th><th>异常</th></tr>';
 
   var list = rows.filter(function (r) {
+    if (bcState.keyword && r.box.indexOf(bcState.keyword) < 0) return false;
     if (bcState.filter === 'missing') return r.status === 'missing';
     if (bcState.filter === 'dup') return r.dup.length > 0;
     if (bcState.filter === 'invalid') return !r.valid;
