@@ -21,7 +21,8 @@ var BC_BOX_RE = /[A-Z]{4}\s?\d{7}/g;
 /* 表头识别：箱号 / 柜号 / 集装箱号 / Container No. */
 var BC_HEAD_RE = /(箱号|柜号|集装箱号|container)/i;
 
-var bcState = { clientId: '', filter: 'all', keyword: '', rows: [], busy: false };
+var bcState = { clientId: '', filter: 'all', keyword: '', rows: [], page: 1, busy: false };
+var BC_PAGE_SIZE = 50;
 var bcXlsxPromise = null;
 
 definePage('boxcheck', {
@@ -70,6 +71,12 @@ definePage('boxcheck', {
             <thead id="bcThead"></thead>
             <tbody id="bcTbody"></tbody>
           </table>
+        </div>
+        <div class="pager" id="bcPager" hidden>
+          <span class="pager-total" id="bcPagerTotal"></span>
+          <button type="button" class="pager-btn" id="bcPrevBtn">‹ 上一页</button>
+          <span class="pager-info" id="bcPagerInfo"></span>
+          <button type="button" class="pager-btn" id="bcNextBtn">下一页 ›</button>
         </div>
       </div>
     </div>
@@ -151,11 +158,13 @@ definePage('boxcheck', {
       bcState.clientId = this.value;
       bcState.filter = 'all';
       bcState.keyword = '';
+      bcState.page = 1;
       $('bcSearch').value = '';
       renderBoxCheck();
     });
     $('bcSearch').addEventListener('input', function () {
       bcState.keyword = this.value.toUpperCase().replace(/\s+/g, '');
+      bcState.page = 1;
       var client = bcCurrentClient();
       if (client) renderBcTable(client, bcState.rows);
     });
@@ -165,10 +174,14 @@ definePage('boxcheck', {
     $('bcClientConfig').addEventListener('click', bcOpenConfig);
     $('bcExportBtn').addEventListener('click', bcExport);
 
+    $('bcPrevBtn').addEventListener('click', function () { bcGotoPage(bcState.page - 1); });
+    $('bcNextBtn').addEventListener('click', function () { bcGotoPage(bcState.page + 1); });
+
     $('bcTabs').addEventListener('click', function (e) {
       var btn = e.target.closest('button[data-filter]');
       if (!btn) return;
       bcState.filter = btn.dataset.filter;
+      bcState.page = 1;
       renderBoxCheck();
     });
 
@@ -498,10 +511,17 @@ function renderBcTable(client, rows) {
   if (!list.length) {
     $('bcTbody').innerHTML = '<tr><td colspan="' + (cats.length + 4) +
       '" class="empty-cell">没有符合条件的箱号</td></tr>';
+    bcUpdatePager(0, 0);
     return;
   }
 
-  $('bcTbody').innerHTML = list.map(function (r) {
+  var totalPages = Math.ceil(list.length / BC_PAGE_SIZE);
+  if (bcState.page > totalPages) bcState.page = totalPages;
+  if (bcState.page < 1) bcState.page = 1;
+  var start = (bcState.page - 1) * BC_PAGE_SIZE;
+  var pageRows = list.slice(start, start + BC_PAGE_SIZE);
+
+  $('bcTbody').innerHTML = pageRows.map(function (r) {
     var mark = r.valid ? '' : '<span class="bc-invalid" title="ISO 6346 校验位不通过">!</span>';
     var dupMark = '';
     if (r.dup.length) {
@@ -538,6 +558,24 @@ function renderBcTable(client, rows) {
       '<td class="bc-flag"><input type="checkbox" class="bc-flagbox" data-box="' + esc(r.box) + '"' +
       (flagged ? ' checked' : '') + '></td></tr>';
   }).join('');
+
+  bcUpdatePager(list.length, totalPages);
+}
+
+function bcUpdatePager(total, totalPages) {
+  var pager = $('bcPager');
+  if (!totalPages) { pager.hidden = true; return; }
+  pager.hidden = totalPages <= 1;
+  $('bcPagerTotal').textContent = '共 ' + total + ' 条';
+  $('bcPagerInfo').textContent = bcState.page + ' / ' + totalPages;
+  $('bcPrevBtn').disabled = bcState.page <= 1;
+  $('bcNextBtn').disabled = bcState.page >= totalPages;
+}
+
+function bcGotoPage(page) {
+  bcState.page = page;
+  var client = bcCurrentClient();
+  if (client) renderBcTable(client, bcState.rows);
 }
 
 /* ================= 类别配置 ================= */
