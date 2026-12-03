@@ -46,7 +46,7 @@ definePage('boxcheck', {
       </div>
       <div class="bc-field">
         <label for="bcSearch">搜索箱号</label>
-        <input type="search" id="bcSearch" placeholder="输入完整或部分箱号">
+        <input type="search" id="bcSearch" placeholder="输入完整或部分箱号，搜索全部客户">
       </div>
       <button type="button" class="btn btn-ghost" id="bcClientAdd">新增客户</button>
       <button type="button" class="btn btn-ghost" id="bcClientConfig">配置类别</button>
@@ -125,6 +125,7 @@ definePage('boxcheck', {
 
 .bc-table td.ok { color: #0a8f5c; font-weight: 600; }
 .bc-table td.no { color: #cbd5e1; }
+.bc-table td.na { color: #d7dee9; }
 .bc-table .badge { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 11.5px; }
 .bc-table .badge.ok { background: rgba(10, 143, 92, 0.12); color: #0a8f5c; }
 .bc-table .badge.missing { background: #fff1f0; color: #c2410c; }
@@ -157,16 +158,13 @@ definePage('boxcheck', {
     $('bcClientSelect').addEventListener('change', function () {
       bcState.clientId = this.value;
       bcState.filter = 'all';
-      bcState.keyword = '';
       bcState.page = 1;
-      $('bcSearch').value = '';
       renderBoxCheck();
     });
     $('bcSearch').addEventListener('input', function () {
       bcState.keyword = this.value.toUpperCase().replace(/\s+/g, '');
       bcState.page = 1;
-      var client = bcCurrentClient();
-      if (client) renderBcTable(client, bcState.rows);
+      bcRefresh();
     });
     $('bcClientAdd').addEventListener('click', function () { bcOpenNameModal('add'); });
     $('bcClientRename').addEventListener('click', function () { bcOpenNameModal('rename'); });
@@ -191,7 +189,8 @@ definePage('boxcheck', {
     $('bcTbody').addEventListener('change', function (e) {
       var box = e.target.closest('.bc-flagbox');
       if (!box) return;
-      var client = bcCurrentClient();
+      var clientId = box.dataset.client || bcState.clientId;
+      var client = bcClients().filter(function (c) { return c.id === clientId; })[0];
       if (!client) return;
       var flags = bcFlags(client);
       if (box.checked) flags[box.dataset.box] = 1;
@@ -243,6 +242,12 @@ function bcCatName(id) {
 
 function bcEnabledCats(client) {
   return SHIP_CATS.filter(function (c) { return (client.cats || []).indexOf(c.id) >= 0; });
+}
+
+/* 取客户启用的类别，老数据/异常配置按全部四类兜底 */
+function bcCatsOf(client) {
+  if (!Array.isArray(client.cats) || client.cats.length < 2) return SHIP_CATS;
+  return bcEnabledCats(client);
 }
 
 var bcNameMode = 'add';
@@ -371,9 +376,47 @@ function renderBoxCheck() {
   }
 
   renderBcUploads(client);
+  bcRefresh();
+}
+
+/* 重新计算并渲染统计与表格（上传、搜索、筛选、翻页共用） */
+function bcRefresh() {
+  var client = bcCurrentClient();
+  if (!client) return;
+
   bcState.rows = bcAnalyze(client);
+  bcState.searchRows = bcState.keyword ? bcSearchRows() : null;
   renderBcSummary(client, bcState.rows);
   renderBcTable(client, bcState.rows);
+}
+
+/* 跨全部客户按箱号搜索 */
+function bcSearchRows() {
+  var list = [];
+  bcClients().forEach(function (c) {
+    if (!Array.isArray(c.cats) || c.cats.length < 2) {
+      c.cats = SHIP_CATS.map(function (x) { return x.id; });
+    }
+    bcAnalyze(c).forEach(function (r) {
+      if (r.box.indexOf(bcState.keyword) >= 0) {
+        r.client = c;
+        list.push(r);
+      }
+    });
+  });
+  list.sort(function (a, b) {
+    if (a.box !== b.box) return a.box < b.box ? -1 : 1;
+    return a.client.name < b.client.name ? -1 : 1;
+  });
+  return list;
+}
+
+/* 当前筛选标签是否命中这一行 */
+function bcMatchFilter(r) {
+  if (bcState.filter === 'missing') return r.status === 'missing';
+  if (bcState.filter === 'dup') return r.dup.length > 0;
+  if (bcState.filter === 'invalid') return !r.valid;
+  return true;
 }
 
 function renderBcUploads(client) {
@@ -473,6 +516,22 @@ function bcSourcePlain(row) {
 }
 
 function renderBcSummary(client, rows) {
+  Array.prototype.forEach.call($('bcTabs').querySelectorAll('button'), function (btn) {
+    btn.classList.toggle('on', btn.dataset.filter === bcState.filter);
+  });
+
+  // 搜索时展示全部客户的命中情况，不显示单个客户的统计
+  if (bcState.keyword) {
+    var all = bcState.searchRows || [];
+    var html = '<span class="pill info">全部客户匹配「' + esc(bcState.keyword) +
+      '」 <strong>' + all.length + '</strong> 条</span>';
+    if (bcState.filter !== 'all') {
+      html += '<span class="pill">当前筛选 <strong>' + all.filter(bcMatchFilter).length + '</strong> 条</span>';
+    }
+    $('bcSummary').innerHTML = html;
+    return;
+  }
+
   var cats = bcEnabledCats(client);
   var pills = cats.map(function (cat) {
     var count = Object.keys(bcUnionBoxes(client.id, cat.id)).length;
@@ -488,28 +547,39 @@ function renderBcSummary(client, rows) {
   if (invalid) pills.push('<span class="pill warn">校验位异常 <strong>' + invalid + '</strong></span>');
 
   $('bcSummary').innerHTML = pills.join('');
-
-  Array.prototype.forEach.call($('bcTabs').querySelectorAll('button'), function (btn) {
-    btn.classList.toggle('on', btn.dataset.filter === bcState.filter);
-  });
 }
 
 function renderBcTable(client, rows) {
-  var cats = bcEnabledCats(client);
-  $('bcThead').innerHTML = '<tr><th>箱号</th>' +
+  var searching = !!bcState.keyword;
+  var list;
+
+  if (searching) {
+    list = (bcState.searchRows || []).filter(bcMatchFilter);
+  } else {
+    list = rows.filter(bcMatchFilter);
+  }
+
+  // 搜索时按命中客户实际启用的类别取并集，未启用的类别在行里显示「·」
+  var cats;
+  if (searching) {
+    var seen = {};
+    list.forEach(function (r) {
+      bcCatsOf(r.client).forEach(function (c) { seen[c.id] = true; });
+    });
+    cats = SHIP_CATS.filter(function (c) { return seen[c.id]; });
+    if (!cats.length) cats = bcCatsOf(client);
+  } else {
+    cats = bcEnabledCats(client);
+  }
+
+  $('bcThead').innerHTML = '<tr>' + (searching ? '<th>客户</th>' : '') + '<th>箱号</th>' +
     cats.map(function (c) { return '<th>' + c.name + '</th>'; }).join('') +
     '<th>来源文件</th><th>状态</th><th>异常</th></tr>';
 
-  var list = rows.filter(function (r) {
-    if (bcState.keyword && r.box.indexOf(bcState.keyword) < 0) return false;
-    if (bcState.filter === 'missing') return r.status === 'missing';
-    if (bcState.filter === 'dup') return r.dup.length > 0;
-    if (bcState.filter === 'invalid') return !r.valid;
-    return true;
-  });
+  var colspan = cats.length + 4 + (searching ? 1 : 0);
 
   if (!list.length) {
-    $('bcTbody').innerHTML = '<tr><td colspan="' + (cats.length + 4) +
+    $('bcTbody').innerHTML = '<tr><td colspan="' + colspan +
       '" class="empty-cell">没有符合条件的箱号</td></tr>';
     bcUpdatePager(0, 0);
     return;
@@ -522,6 +592,9 @@ function renderBcTable(client, rows) {
   var pageRows = list.slice(start, start + BC_PAGE_SIZE);
 
   $('bcTbody').innerHTML = pageRows.map(function (r) {
+    var rowClient = searching ? r.client : client;
+    var rowCatIds = bcCatsOf(rowClient).map(function (c) { return c.id; });
+
     var mark = r.valid ? '' : '<span class="bc-invalid" title="ISO 6346 校验位不通过">!</span>';
     var dupMark = '';
     if (r.dup.length) {
@@ -531,6 +604,9 @@ function renderBcTable(client, rows) {
       dupMark = '<span class="bc-dup" title="' + esc(tip) + '">重复</span>';
     }
     var cells = cats.map(function (c) {
+      if (rowCatIds.indexOf(c.id) < 0) {
+        return '<td class="na" title="该客户未启用此类表">·</td>';
+      }
       var has = r.present.indexOf(c.id) >= 0;
       var times = 0;
       r.dup.forEach(function (d) { if (d.id === c.id) times = d.count; });
@@ -550,12 +626,15 @@ function renderBcTable(client, rows) {
       return bcCatName(s.id) + '：' + s.files.map(function (f) { return f.name; }).join('、');
     }).join('\n');
 
-    var flagged = !!bcFlags(client)[r.box];
+    var flagged = !!bcFlags(rowClient)[r.box];
 
-    return '<tr' + (flagged ? ' class="is-abnormal"' : '') + '><td>' + esc(r.box) + mark + dupMark + '</td>' + cells +
+    return '<tr' + (flagged ? ' class="is-abnormal"' : '') + '>' +
+      (searching ? '<td>' + esc(rowClient.name) + '</td>' : '') +
+      '<td>' + esc(r.box) + mark + dupMark + '</td>' + cells +
       '<td class="bc-src" title="' + esc(srcTip) + '">' + srcText + '</td>' +
-      '<td><span class="badge ' + r.status + '">' + esc(bcStatusText(client, r)) + '</span></td>' +
-      '<td class="bc-flag"><input type="checkbox" class="bc-flagbox" data-box="' + esc(r.box) + '"' +
+      '<td><span class="badge ' + r.status + '">' + esc(bcStatusText(rowClient, r)) + '</span></td>' +
+      '<td class="bc-flag"><input type="checkbox" class="bc-flagbox" data-box="' + esc(r.box) +
+      '" data-client="' + esc(rowClient.id) + '"' +
       (flagged ? ' checked' : '') + '></td></tr>';
   }).join('');
 
