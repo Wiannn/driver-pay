@@ -21,6 +21,7 @@ definePage('fuel', {
         color: var(--ink);
         outline: none;
         background: #fff;
+        text-align: center;
       }
       .data-table .fuel-date {
         cursor: text;
@@ -57,6 +58,11 @@ definePage('fuel', {
       .fuel-table th,
       .fuel-table td {
         border-right: 1px solid #e8edf5;
+      }
+      /* 加油表格所有列统一居中 */
+      .data-table.fuel-table th,
+      .data-table.fuel-table td {
+        text-align: center;
       }
       .fuel-table th {
         border-right-color: #dde5f1;
