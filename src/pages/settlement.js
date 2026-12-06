@@ -639,6 +639,8 @@ function importBackup(event) {
   var S_TOTAL_NUM = 7;
   var S_INT = 8;
   var S_TOTAL_INT = 10;
+  var S_HL = 11;
+  var S_HL_NUM = 12;
 
   function S(v) {
     return { v: v, s: S_DEFAULT };
@@ -669,6 +671,12 @@ function importBackup(event) {
   }
   function TI(v) {
     return { v: Math.round(Number(v) || 0), s: S_TOTAL_INT };
+  }
+  function HL(v) {
+    return { v: v, s: S_HL };
+  }
+  function HN(v) {
+    return { v: round2(v), s: S_HL_NUM };
   }
 
   function colLetter(index) {
@@ -871,7 +879,7 @@ function importBackup(event) {
     '<top style="thin"><color rgb="FFBFBFBF"/></top><bottom style="thin"><color rgb="FFBFBFBF"/></bottom><diagonal/></border>' +
     '</borders>' +
     '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
-    '<cellXfs count="11">' +
+    '<cellXfs count="13">' +
     '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
     '<xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
     '<xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
@@ -883,6 +891,8 @@ function importBackup(event) {
     '<xf numFmtId="165" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
     '<xf numFmtId="165" fontId="1" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
     '<xf numFmtId="165" fontId="1" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+    '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+    '<xf numFmtId="164" fontId="1" fillId="2" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
     '</cellXfs>' +
     '<cellStyles count="1"><cellStyle name="常规" xfId="0" builtinId="0"/></cellStyles>' +
     '</styleSheet>';
@@ -914,12 +924,13 @@ function importBackup(event) {
         sheet.rows.push([S('数据来源'), S('手动录入（' + manualParts.join('、') + '）')]);
       }
       sheet.rows.push([S('总公里数'), N(driver.km)]);
-      sheet.rows.push([S('提成合计（元）'), N(driver.commission)]);
       sheet.rows.push([S('应加油量（升）'), N(driver.expected_fuel)]);
       sheet.rows.push([S('实际加油量（升）'), N(driver.actual_fuel)]);
       sheet.rows.push([S('节油量（升）'), N(driver.saved_fuel)]);
-      sheet.rows.push([S('节油奖励（元）'), N(driver.saving_amount)]);
-      sheet.rows.push([B('工资合计（元）'), NB(driver.salary)]);
+      sheet.rows.push([HL('出勤工资（元）'), HN(driver.days * DAILY_WAGE)]);
+      sheet.rows.push([HL('提成（元）'), HN(driver.commission)]);
+      sheet.rows.push([HL('节油（元）'), HN(driver.saving_amount)]);
+      sheet.rows.push([HL('工资合计（元）'), HN(driver.salary)]);
       sheet.rows.push([]);
       sheet.rows.push([B('出勤明细')]);
       sheet.rows.push([H('日期'), H('状态')]);
