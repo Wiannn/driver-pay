@@ -902,7 +902,7 @@ function importBackup(event) {
     var used = {};
 
     data.drivers.forEach(function (driver) {
-      var sheet = { name: uniqueSheetName(driver.name, used), widths: [15, 30, 18, 12, 14], rows: [] };
+      var sheet = { name: uniqueSheetName(driver.name, used), widths: [15.63, 30, 18, 12, 14], rows: [] };
       sheet.rows.push([TITLE(monthLabel(month) + ' 司机结算单')]);
       sheet.rows.push([
         B('姓名'), S(driver.name),
