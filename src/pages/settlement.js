@@ -901,7 +901,7 @@ function importBackup(event) {
       sheet.rows.push([]);
       sheet.rows.push([B('结算汇总')]);
       sheet.rows.push([H('项目'), H('数值')]);
-      sheet.rows.push([S('上班天数'), N(driver.days)]);
+      sheet.rows.push([S('上班天数'), INT(driver.days)]);
       sheet.rows.push([S('休息天数'), INT(driver.rest_days)]);
       sheet.rows.push([S('台风天数'), INT(driver.weather_days)]);
       sheet.rows.push([S('修车天数'), INT(driver.repair_days)]);
