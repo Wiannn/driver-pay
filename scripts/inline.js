@@ -48,16 +48,19 @@ distHtml = distHtml.replace(
   }
 );
 
-// ===== 5. 在 </body> 前插入合并后的 JS =====
+// ===== 5. 移除原始 <script src> 标签（JS 已合并内联，避免部署后请求不存在的文件） =====
+distHtml = distHtml.replace(/\s*<script\s+src="[^"]+\.js"[^>]*><\/script>/g, '');
+
+// ===== 6. 在 </body> 前插入合并后的 JS =====
 distHtml = distHtml.replace(
   /<\/body>/,
   `<script>${mergedJs}\n</script>\n</body>`
 );
 
-// ===== 6. 写回单文件 =====
+// ===== 7. 写回单文件 =====
 fs.writeFileSync(path.join(distDir, 'index.html'), distHtml, 'utf8');
 
-// ===== 7. 给 Service Worker 注入本次构建版本（每次发版换缓存名，旧缓存自动清掉） =====
+// ===== 8. 给 Service Worker 注入本次构建版本（每次发版换缓存名，旧缓存自动清掉） =====
 const swPath = path.join(distDir, 'sw.js');
 if (fs.existsSync(swPath)) {
   const version = Date.now().toString(36);
@@ -68,12 +71,12 @@ if (fs.existsSync(swPath)) {
   console.log(`[inline] SW 缓存版本: driver-pay-${version}`);
 }
 
-// ===== 8. 清理 assets/ =====
+// ===== 9. 清理 assets/ =====
 const assetsDir = path.join(distDir, 'assets');
 if (fs.existsSync(assetsDir)) {
   fs.rmSync(assetsDir, { recursive: true });
 }
 
-// ===== 9. 报告 =====
+// ===== 10. 报告 =====
 const size = fs.statSync(path.join(distDir, 'index.html')).size;
 console.log(`[inline] ✓ 单文件就绪: dist/index.html  ${(size / 1024).toFixed(1)} KB  (CSS+${scriptSrcs.length}个JS 全部内联)`);
