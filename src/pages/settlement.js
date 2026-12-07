@@ -477,8 +477,8 @@ function driverCard(driver) {
     editStat('上班天数', driver.days + ' 天', 'days', driver.manual_days) +
     '<div class="stat stat-att" data-att="1" title="双击登记该司机本月出勤"><label>出勤工资</label><strong>' +
     yuan0(dayWage) + '</strong></div>' +
-    editStat('总公里数', fmt0(driver.km) + ' km', 'km', driver.manual_km) +
     editStat('提成合计', yuan0(driver.commission), 'commission', driver.manual_commission) +
+    editStat('总公里数', fmt0(driver.km) + ' km', 'km', driver.manual_km) +
     stat('应加油量', fmt2(driver.expected_fuel) + ' L') +
     editStat('实际加油量', fmt2(driver.actual_fuel) + ' L', 'actual_fuel', driver.manual_fuel) +
     stat('节油量', fmt2(driver.saved_fuel) + ' L', negative ? 'warn' : '') +
