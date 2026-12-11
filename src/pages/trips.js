@@ -492,6 +492,32 @@ definePage('trips', {
 .step-row button.step-del:hover {
   background: #fdeceb;
 }
+
+@media (max-width: 640px) {
+  .step-row {
+    flex-wrap: wrap;
+    padding: 10px;
+  }
+
+  .step-row .step-idx {
+    align-self: flex-start;
+    margin-top: 6px;
+  }
+
+  .step-row select.step-dest {
+    flex: 1 1 calc(100% - 40px);
+    min-width: 0;
+  }
+
+  .step-row input.step-container-no {
+    flex: 1 1 100%;
+    width: auto;
+  }
+
+  .step-row button.step-del {
+    margin-left: auto;
+  }
+}
   `,
 
   init: function () {

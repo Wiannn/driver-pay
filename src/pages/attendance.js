@@ -110,6 +110,19 @@ var ATT_CALENDAR_CSS = `
 .cal-cell.weather .cal-status { background: rgba(194,65,12,0.18); color: #c2410c; }
 .cal-cell.repair .cal-status { background: rgba(124,58,237,0.18); color: #7c3aed; }
 .cal-trip-mini { position: absolute; bottom: 2px; right: 3px; font-size: 10px; color: var(--muted); max-width: 90%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 4px; }
+@media (max-width: 640px) {
+  .modal-att { width: 100%; }
+  .modal-att .modal-body { padding: 12px; }
+  .attendance-controls { padding: 12px; gap: 10px; }
+  .attendance-legend { margin-left: 0; flex-wrap: wrap; gap: 8px 12px; }
+  .att-lock-ctrl { width: 100%; flex-wrap: wrap; }
+  .att-lock-note { white-space: normal; }
+  .attendance-stats { flex-wrap: wrap; gap: 8px; font-size: 12.5px; }
+  .cal-cell { height: 40px; }
+  .cal-day { font-size: 13px; }
+  .cal-status { font-size: 9px; }
+  .cal-trip-mini { display: none; }
+}
 `;
 
 var ATT_STATUS = { work: '上班', rest: '休息', weather: '台风', repair: '修车' };

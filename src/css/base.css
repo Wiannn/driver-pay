@@ -240,6 +240,95 @@ body {
   }
 }
 
+/* ---------- 手机端（≤640px） ---------- */
+@media (max-width: 640px) {
+  body {
+    font-size: 13.5px;
+  }
+
+  .logo {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+  }
+
+  .brand-text h1 {
+    font-size: 15px;
+  }
+
+  .brand-text p {
+    display: none;
+  }
+
+  .sidebar {
+    padding: 8px 10px;
+  }
+
+  /* 导航占一行横向滑动，避免按钮折成两三层 */
+  .nav {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  .nav-btn {
+    flex: 0 0 auto;
+    padding: 8px 12px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  .page-head {
+    margin-bottom: 12px;
+  }
+
+  .page-head h2 {
+    font-size: 19px;
+  }
+
+  .page-head .sub {
+    font-size: 12.5px;
+  }
+
+  /* 标题右侧操作区占满整行，按钮两两均分 */
+  .page-tools {
+    width: 100%;
+    align-items: stretch;
+  }
+
+  .month-box {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .month-control {
+    flex: 1;
+  }
+
+  .month-control select {
+    width: auto;
+    flex: 1;
+  }
+
+  .page-actions {
+    width: 100%;
+  }
+
+  .page-actions .btn {
+    flex: 1 1 calc(50% - 5px);
+    padding: 0 10px;
+  }
+
+  .page-actions .btn:only-child {
+    flex: 1 1 100%;
+  }
+}
+
 .page {
   display: none;
 }

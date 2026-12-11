@@ -152,6 +152,18 @@ definePage('boxcheck', {
 .modal-narrow { width: 420px; }
 .bc-name-input { width: 100%; height: 38px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; font-family: inherit; font-size: 14px; outline: none; }
 .bc-name-input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(42, 91, 224, 0.1); }
+
+@media (max-width: 640px) {
+  .bc-toolbar { padding: 12px; gap: 8px; }
+  .bc-field { flex: 1 1 100%; }
+  .bc-field select,
+  .bc-field input { width: 100%; min-width: 0; }
+  .bc-toolbar .btn { flex: 1 1 calc(50% - 4px); padding: 0 10px; }
+  .bc-uploads { grid-template-columns: 1fr; }
+  .bc-summary { font-size: 12.5px; }
+  .bc-tabs button { padding: 0 10px; }
+  .bc-loading-card { width: auto; max-width: 88vw; padding: 20px 20px 18px; }
+}
   `,
 
   init: function () {

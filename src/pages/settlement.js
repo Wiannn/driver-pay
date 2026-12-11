@@ -215,6 +215,19 @@ definePage('settlement', {
   .stat-grid {
     grid-template-columns: repeat(2, 1fr);
   }
+
+  .dc-head {
+    padding: 14px;
+    gap: 10px;
+  }
+
+  .dc-pay strong {
+    font-size: 20px;
+  }
+
+  .stat {
+    padding: 10px 12px;
+  }
 }
   `,
 
