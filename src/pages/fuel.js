@@ -67,6 +67,23 @@ definePage('fuel', {
       .fuel-table th {
         border-right-color: #dde5f1;
       }
+
+      /* ---------- 导入表格弹窗 ---------- */
+      .modal-fuel-import { width: 660px; }
+      .fuel-imp-hint { margin: 0 0 10px; font-size: 12.5px; color: var(--muted); line-height: 1.7; }
+      .fuel-imp-tools { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; font-size: 12.5px; color: var(--ink-soft); }
+      .fuel-imp-tools label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+      .fuel-imp-scroll { max-height: 46vh; border: 1px solid var(--line); border-radius: 9px; }
+      .fuel-imp-scroll table { font-size: 12.5px; }
+      .fuel-imp-scroll th,
+      .fuel-imp-scroll td { padding: 8px 10px; white-space: nowrap; }
+      .fuel-imp-check { width: 40px; text-align: center; }
+      .fuel-imp-check input { width: 15px; height: 15px; cursor: pointer; accent-color: var(--primary); }
+      .fuel-imp-scroll tr.is-dim td { color: #b6c0cd; }
+      .fuel-imp-badge { display: inline-block; padding: 0 7px; border-radius: 9px; font-size: 11px; white-space: nowrap; }
+      .fuel-imp-badge.ok { background: rgba(10, 143, 92, 0.12); color: #0a8f5c; }
+      .fuel-imp-badge.info { background: #f5f3ff; color: #7c3aed; }
+      .fuel-imp-badge.warn { background: #fff1f0; color: #c2410c; }
     </style>
     <div class="page-head">
       <div>
@@ -119,7 +136,11 @@ definePage('fuel', {
     <div class="table-card">
       <div class="table-head">
         <h3>本月加油记录</h3>
-        <span class="table-sum" id="fuelSummary"></span>
+        <div class="table-tools">
+          <button type="button" class="btn btn-ghost" id="fuelImportBtn">导入表格</button>
+          <input type="file" id="fuelImportFile" accept=".xlsx,.xls,.csv" hidden>
+          <span class="table-sum" id="fuelSummary"></span>
+        </div>
       </div>
       <div class="table-scroll">
         <table class="data-table fuel-table">
@@ -138,6 +159,42 @@ definePage('fuel', {
           </thead>
           <tbody id="fuelRows"></tbody>
         </table>
+      </div>
+    </div>
+
+    <!-- 导入加油表格：识别司机 / 升数 / 日期，勾选后批量添加 -->
+    <div class="modal-mask is-hidden" id="fuelImportModal">
+      <div class="modal modal-fuel-import">
+        <div class="modal-head">
+          <h3>导入加油记录</h3>
+          <button type="button" class="modal-close" id="fuelImportClose">×</button>
+        </div>
+        <div class="modal-body">
+          <p class="fuel-imp-hint" id="fuelImportHint"></p>
+          <div class="fuel-imp-tools">
+            <label><input type="checkbox" id="fuelImportAll"> 全选可添加的</label>
+            <span id="fuelImportCount"></span>
+          </div>
+          <div class="table-scroll fuel-imp-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th class="fuel-imp-check"></th>
+                  <th>日期</th>
+                  <th>司机</th>
+                  <th>车牌</th>
+                  <th class="num">升数（升）</th>
+                  <th>说明</th>
+                </tr>
+              </thead>
+              <tbody id="fuelImportRows"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-ghost" id="fuelImportCancel">取消</button>
+          <button type="button" class="btn btn-primary" id="fuelImportSave">添加所选</button>
+        </div>
       </div>
     </div>
   `,
@@ -172,6 +229,33 @@ definePage('fuel', {
       if (!cell) return;
       event.preventDefault();
       editFuelCost(cell);
+    });
+
+    // 导入表格：选文件 → 解析预览 → 勾选添加
+    $('fuelImportBtn').addEventListener('click', function () {
+      $('fuelImportFile').click();
+    });
+    $('fuelImportFile').addEventListener('change', onFuelImportFile);
+    $('fuelImportClose').addEventListener('click', closeFuelImport);
+    $('fuelImportCancel').addEventListener('click', closeFuelImport);
+    $('fuelImportSave').addEventListener('click', saveFuelImport);
+    $('fuelImportModal').addEventListener('click', function (event) {
+      if (event.target.id === 'fuelImportModal') closeFuelImport();
+    });
+    $('fuelImportAll').addEventListener('change', function () {
+      var boxes = $('fuelImportRows').querySelectorAll('input[data-row]');
+      Array.prototype.forEach.call(boxes, function (box) {
+        if (box.disabled) return;
+        box.checked = $('fuelImportAll').checked;
+      });
+      updateFuelImportCount();
+    });
+    $('fuelImportRows').addEventListener('change', updateFuelImportCount);
+    document.addEventListener('keydown', function (event) {
+      if (event.key !== 'Escape') return;
+      if ($('fuelImportModal').classList.contains('is-hidden')) return;
+      event.preventDefault();
+      closeFuelImport();
     });
   },
 });
@@ -511,5 +595,286 @@ function editFuelCost(cell) {
       renderFuel();
     }
   });
+}
+
+/* ================= 导入表格 ================= */
+
+var fuelImpRows = [];
+var fuelXlsxPromise = null;
+
+/** 按需加载 SheetJS（与箱号核对页同一份 vendor 文件） */
+function fuelLoadXlsx() {
+  if (window.XLSX) return Promise.resolve();
+  if (fuelXlsxPromise) return fuelXlsxPromise;
+  fuelXlsxPromise = new Promise(function (resolve, reject) {
+    var script = document.createElement('script');
+    script.src = './vendor/xlsx.full.min.js';
+    script.onload = function () { resolve(); };
+    script.onerror = function () {
+      fuelXlsxPromise = null;
+      reject(new Error('解析组件加载失败，请检查网络'));
+    };
+    document.head.appendChild(script);
+  });
+  return fuelXlsxPromise;
+}
+
+function onFuelImportFile() {
+  var input = $('fuelImportFile');
+  var file = input.files && input.files[0];
+  input.value = '';
+  if (!file) return;
+
+  var btn = $('fuelImportBtn');
+  btn.disabled = true;
+  btn.textContent = '解析中…';
+
+  fuelLoadXlsx()
+    .then(function () {
+      return file.arrayBuffer();
+    })
+    .then(function (buffer) {
+      var wb = XLSX.read(new Uint8Array(buffer), { type: 'array' });
+      var rows = [];
+      wb.SheetNames.forEach(function (name) {
+        var sheetRows = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: true, defval: '' });
+        rows = rows.concat(fuelParseSheet(sheetRows));
+      });
+      if (!rows.length) throw new Error('没识别到「司机 / 加油量 / 日期」这类数据');
+      fuelImpRows = rows;
+      openFuelImport();
+    })
+    .catch(function (error) {
+      toast(error && error.message ? error.message : '表格解析失败', 'error');
+    })
+    .then(function () {
+      btn.disabled = false;
+      btn.textContent = '导入表格';
+    });
+}
+
+/** 在前 10 行里找表头，返回列位置 */
+function fuelFindHeader(rows) {
+  for (var r = 0; r < Math.min(rows.length, 10); r++) {
+    var cols = { name: -1, plate: -1, liters: -1, date: -1 };
+    (rows[r] || []).forEach(function (cell, i) {
+      var text = String(cell == null ? '' : cell).replace(/\s/g, '');
+      if (!text) return;
+      if (cols.name < 0 && /司机|姓名/.test(text)) cols.name = i;
+      if (cols.plate < 0 && /车牌/.test(text)) cols.plate = i;
+      if (cols.liters < 0 && /加油量|升数|油量/.test(text)) cols.liters = i;
+      if (cols.date < 0 && /日期|时间/.test(text)) cols.date = i;
+    });
+    if (cols.name >= 0 && cols.liters >= 0 && cols.date >= 0) {
+      return { row: r, cols: cols };
+    }
+  }
+  return null;
+}
+
+function fuelPad2(n) {
+  return n < 10 ? '0' + n : String(n);
+}
+
+/** 日期 → YYYY-MM-DD：支持 Date / Excel 序列号 / 2026年12月16日 / 2026-12-16 */
+function fuelDateValue(value) {
+  if (value instanceof Date && !isNaN(value.getTime())) {
+    return value.getFullYear() + '-' + fuelPad2(value.getMonth() + 1) + '-' + fuelPad2(value.getDate());
+  }
+  if (typeof value === 'number' && value > 20000 && value < 80000 && window.XLSX) {
+    var code = XLSX.SSF.parse_date_code(value);
+    if (code) return code.y + '-' + fuelPad2(code.m) + '-' + fuelPad2(code.d);
+  }
+  var text = String(value == null ? '' : value).trim();
+  var matched = text.match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/);
+  if (matched) {
+    return matched[1] + '-' + fuelPad2(Number(matched[2])) + '-' + fuelPad2(Number(matched[3]));
+  }
+  return '';
+}
+
+function fuelNumberValue(value) {
+  if (typeof value === 'number') return value;
+  var text = String(value == null ? '' : value).replace(/[^\d.]/g, '');
+  if (!text) return NaN;
+  var num = Number(text);
+  return isNaN(num) ? NaN : num;
+}
+
+/** 按车牌优先、姓名其次找司机 */
+function fuelMatchDriver(name, plate) {
+  var plateText = String(plate || '').trim().toUpperCase();
+  if (plateText) {
+    var byPlate = db.drivers.find(function (driver) {
+      return String(driver.plate || '').trim().toUpperCase() === plateText;
+    });
+    if (byPlate) return byPlate;
+  }
+  var nameText = String(name || '').trim();
+  if (!nameText) return null;
+  return db.drivers.find(function (driver) {
+    return String(driver.name || '').trim() === nameText;
+  }) || null;
+}
+
+function fuelExists(driverId, date, liters) {
+  var target = round2(liters);
+  return db.fuel.some(function (item) {
+    return Number(item.driver_id) === Number(driverId) &&
+      String(item.date) === date &&
+      Math.abs(Math.abs(Number(item.liters) || 0) - target) < 1e-6;
+  });
+}
+
+/** 解析一个 sheet，返回待预览的行 */
+function fuelParseSheet(rows) {
+  var head = fuelFindHeader(rows);
+  if (!head) return [];
+  var cols = head.cols;
+  var list = [];
+
+  for (var r = head.row + 1; r < rows.length; r++) {
+    var row = rows[r] || [];
+    var name = String(row[cols.name] == null ? '' : row[cols.name]).trim();
+    var plate = cols.plate >= 0 ? String(row[cols.plate] == null ? '' : row[cols.plate]).trim() : '';
+    var date = fuelDateValue(row[cols.date]);
+    var liters = fuelNumberValue(row[cols.liters]);
+    if (!name && !plate && !date && isNaN(liters)) continue;
+
+    var driver = fuelMatchDriver(name, plate);
+    var status = 'ok';
+    if (!driver) status = 'no-driver';
+    else if (!date || isNaN(liters) || liters <= 0) status = 'bad';
+
+    list.push({
+      date: date,
+      liters: isNaN(liters) ? 0 : round2(liters),
+      name: name,
+      plate: plate,
+      driverId: driver ? driver.id : null,
+      status: status,
+      dup: status === 'ok' ? fuelExists(driver.id, date, liters) : false,
+    });
+  }
+  return list;
+}
+
+function openFuelImport() {
+  var addable = fuelImpRows.filter(function (row) {
+    return row.status === 'ok' && !row.dup;
+  }).length;
+  var dupCount = fuelImpRows.filter(function (row) {
+    return row.dup;
+  }).length;
+  $('fuelImportHint').innerHTML =
+    '共识别 <b>' + fuelImpRows.length + '</b> 条，可添加 <b>' + addable + '</b> 条' +
+    (dupCount ? '，<b>' + dupCount + '</b> 条疑似已存在（默认不勾选）' : '') +
+    '。地点统一记为「加油站」。';
+  renderFuelImport();
+  $('fuelImportModal').classList.remove('is-hidden');
+}
+
+function closeFuelImport() {
+  $('fuelImportModal').classList.add('is-hidden');
+  fuelImpRows = [];
+  $('fuelImportRows').innerHTML = '';
+}
+
+function renderFuelImport() {
+  var tbody = $('fuelImportRows');
+  if (!fuelImpRows.length) {
+    tbody.innerHTML = '<tr><td colspan="6" class="empty-cell">没有可导入的数据</td></tr>';
+    updateFuelImportCount();
+    return;
+  }
+  tbody.innerHTML = fuelImpRows
+    .map(function (row, index) {
+      var badge = '';
+      var dim = '';
+      var disabled = '';
+      if (row.status === 'no-driver') {
+        badge = '<span class="fuel-imp-badge warn">未找到司机</span>';
+        dim = ' class="is-dim"';
+        disabled = ' disabled';
+      } else if (row.status === 'bad') {
+        badge = '<span class="fuel-imp-badge warn">数据不完整</span>';
+        dim = ' class="is-dim"';
+        disabled = ' disabled';
+      } else if (row.dup) {
+        badge = '<span class="fuel-imp-badge info">疑似已存在</span>';
+      } else {
+        badge = '<span class="fuel-imp-badge ok">可添加</span>';
+      }
+      var checked = row.status === 'ok' && !row.dup ? ' checked' : '';
+      return (
+        '<tr' + dim + '>' +
+        '<td class="fuel-imp-check"><input type="checkbox" data-row="' + index + '"' +
+        checked + disabled + '></td>' +
+        '<td>' + esc(row.date || '—') + '</td>' +
+        '<td>' + esc(row.name || '—') + '</td>' +
+        '<td>' + esc(row.plate || '—') + '</td>' +
+        '<td class="num">' + (row.liters > 0 ? fmt2(row.liters) : '—') + '</td>' +
+        '<td>' + badge + '</td>' +
+        '</tr>'
+      );
+    })
+    .join('');
+  updateFuelImportCount();
+}
+
+function updateFuelImportCount() {
+  var boxes = $('fuelImportRows').querySelectorAll('input[data-row]');
+  var selected = 0;
+  Array.prototype.forEach.call(boxes, function (box) {
+    if (box.checked) selected += 1;
+  });
+  $('fuelImportCount').textContent = '已选 ' + selected + ' 条';
+  $('fuelImportSave').disabled = selected === 0;
+}
+
+function saveFuelImport() {
+  var boxes = $('fuelImportRows').querySelectorAll('input[data-row]');
+  var added = 0;
+  var failed = 0;
+  Array.prototype.forEach.call(boxes, function (box) {
+    if (!box.checked) return;
+    var row = fuelImpRows[Number(box.dataset.row)];
+    if (!row || row.status !== 'ok') return;
+    try {
+      addFuel({
+        date: row.date,
+        driver_id: row.driverId,
+        place: '加油站',
+        liters: row.liters,
+        note: '',
+      });
+      added += 1;
+    } catch (error) {
+      failed += 1;
+    }
+  });
+
+  if (!added && !failed) {
+    toast('没有勾选任何记录', 'error');
+    return;
+  }
+
+  var months = fuelImpRows
+    .filter(function (row) {
+      return row.status === 'ok' && row.date;
+    })
+    .map(function (row) {
+      return row.date.slice(0, 7);
+    })
+    .sort();
+  var latestMonth = months.length ? months[months.length - 1] : '';
+
+  closeFuelImport();
+  if (latestMonth && latestMonth !== state.month) {
+    ensureMonth(latestMonth + '-01');
+  } else {
+    renderPage();
+  }
+  toast('已添加 ' + added + ' 条加油记录' + (failed ? '，' + failed + ' 条失败' : ''));
 }
 
