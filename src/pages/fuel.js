@@ -706,27 +706,11 @@ function onFuelImportFile() {
     });
 }
 
-/** 逐行读取所有工作表，边读边推进进度，读完立刻解析该表 */
+/** 只遍历真实存在的单元格（不看 !ref 宣称的范围），避免空表被当成百万行解析 */
 function fuelCollectSheets(wb) {
   return new Promise(function (resolve) {
     var names = wb.SheetNames.slice();
-    var sheets = names.map(function (name) {
-      return wb.Sheets[name];
-    });
-    var ranges = sheets.map(function (sheet) {
-      return sheet && sheet['!ref'] ? XLSX.utils.decode_range(sheet['!ref']) : null;
-    });
-    var totalRows = 0;
-    ranges.forEach(function (range) {
-      if (range) totalRows += range.e.r - range.s.r + 1;
-    });
-    if (!totalRows) {
-      resolve([]);
-      return;
-    }
-
     var all = [];
-    var doneRows = 0;
     var sheetIndex = 0;
 
     function nextSheet() {
@@ -735,44 +719,67 @@ function fuelCollectSheets(wb) {
         return;
       }
       var name = names[sheetIndex];
-      var sheet = sheets[sheetIndex];
-      var range = ranges[sheetIndex];
+      var sheet = wb.Sheets[name];
       sheetIndex += 1;
-      if (!range) {
+      if (!sheet || !sheet['!ref']) {
         nextSheet();
         return;
       }
 
-      var rows = [];
-      var rowPtr = range.s.r;
+      var keys = Object.keys(sheet);
+      if (keys.length <= 1) {
+        nextSheet();
+        return;
+      }
 
-      function step() {
-        var startRow = rowPtr;
-        var endRow = Math.min(range.e.r, startRow + 199);
-        for (var r = startRow; r <= endRow; r += 1) {
-          var row = [];
-          for (var c = range.s.c; c <= range.e.c; c += 1) {
-            var cell = sheet[XLSX.utils.encode_cell({ r: r, c: c })];
-            row.push(cell && cell.v != null ? cell.v : '');
-          }
-          rows.push(row);
+      var rowMap = {};
+      var minCol = Infinity;
+      var ptr = 0;
+
+      function readChunk() {
+        var end = Math.min(keys.length, ptr + 4000);
+        for (; ptr < end; ptr += 1) {
+          var key = keys[ptr];
+          if (key.charAt(0) === '!') continue;
+          var cell = sheet[key];
+          if (!cell || cell.v == null) continue;
+          var addr = XLSX.utils.decode_cell(key);
+          var row = rowMap[addr.r] || (rowMap[addr.r] = []);
+          row[addr.c] = cell.v;
+          if (addr.c < minCol) minCol = addr.c;
         }
-        rowPtr = endRow + 1;
-        doneRows += endRow - startRow + 1;
         fuelShowProgress(
-          25 + Math.round((doneRows / totalRows) * 55),
-          '正在解析工作表 ' + sheetIndex + ' / ' + names.length,
-          name + ' · 已读取 ' + doneRows + ' / ' + totalRows + ' 行'
+          25 + Math.round((ptr / keys.length) * 55),
+          '正在读取 ' + name,
+          '已处理 ' + ptr + ' / ' + keys.length + ' 个单元格'
         );
-        if (rowPtr <= range.e.r) {
-          setTimeout(step, 0);
+        if (ptr < keys.length) {
+          setTimeout(readChunk, 0);
           return;
         }
+
+        // 只组装真实有数据的行，稀疏空行不展开
+        var rowIndexes = Object.keys(rowMap).map(Number).sort(function (a, b) {
+          return a - b;
+        });
+        var rows = rowIndexes.map(function (r) {
+          var cells = rowMap[r];
+          var rowMax = minCol;
+          Object.keys(cells).forEach(function (c) {
+            if (Number(c) > rowMax) rowMax = Number(c);
+          });
+          var out = [];
+          for (var c = minCol; c <= rowMax; c += 1) {
+            out.push(cells[c] == null ? '' : cells[c]);
+          }
+          return out;
+        });
+
         all = all.concat(fuelParseSheet(rows));
         nextSheet();
       }
 
-      step();
+      readChunk();
     }
 
     nextSheet();
