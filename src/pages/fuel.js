@@ -84,6 +84,17 @@ definePage('fuel', {
       .fuel-imp-badge.ok { background: rgba(10, 143, 92, 0.12); color: #0a8f5c; }
       .fuel-imp-badge.info { background: #f5f3ff; color: #7c3aed; }
       .fuel-imp-badge.warn { background: #fff1f0; color: #c2410c; }
+
+      /* ---------- 解析进度遮罩 ---------- */
+      .fuel-loading { position: fixed; inset: 0; z-index: 85; display: flex; align-items: center; justify-content: center; background: rgba(17, 24, 39, 0.28); }
+      .fuel-loading-card { width: 330px; max-width: 88vw; background: #fff; border-radius: 14px; padding: 22px 24px 20px; text-align: center; box-shadow: 0 20px 46px rgba(15, 23, 42, 0.22); }
+      .fuel-spinner { width: 30px; height: 30px; margin: 0 auto 13px; border: 3px solid #e5e7eb; border-top-color: var(--primary); border-radius: 50%; animation: fuel-spin 0.8s linear infinite; }
+      @keyframes fuel-spin { to { transform: rotate(360deg); } }
+      .fuel-loading-text { font-size: 14px; font-weight: 600; color: #111827; }
+      .fuel-loading-sub { margin-top: 6px; min-height: 16px; font-size: 12px; color: #6b7280; word-break: break-all; }
+      .fuel-bar { height: 6px; margin-top: 14px; border-radius: 99px; background: #eef1f6; overflow: hidden; }
+      .fuel-bar > i { display: block; height: 100%; width: 0; border-radius: 99px; background: var(--primary); transition: width 0.2s ease; }
+      .fuel-bar-pct { margin-top: 6px; font-size: 12px; font-weight: 600; color: var(--primary); font-variant-numeric: tabular-nums; }
     </style>
     <div class="page-head">
       <div>
@@ -195,6 +206,17 @@ definePage('fuel', {
           <button type="button" class="btn btn-ghost" id="fuelImportCancel">取消</button>
           <button type="button" class="btn btn-primary" id="fuelImportSave">添加所选</button>
         </div>
+      </div>
+    </div>
+
+    <!-- 解析进度 -->
+    <div class="fuel-loading is-hidden" id="fuelLoading">
+      <div class="fuel-loading-card">
+        <div class="fuel-spinner"></div>
+        <div class="fuel-loading-text" id="fuelLoadingText">正在解析…</div>
+        <div class="fuel-loading-sub" id="fuelLoadingSub"></div>
+        <div class="fuel-bar"><i id="fuelBarFill"></i></div>
+        <div class="fuel-bar-pct" id="fuelBarPct">0%</div>
       </div>
     </div>
   `,
@@ -619,6 +641,18 @@ function fuelLoadXlsx() {
   return fuelXlsxPromise;
 }
 
+function fuelShowProgress(percent, text, sub) {
+  $('fuelLoading').classList.remove('is-hidden');
+  $('fuelLoadingText').textContent = text || '正在解析…';
+  $('fuelLoadingSub').textContent = sub || '';
+  $('fuelBarFill').style.width = percent + '%';
+  $('fuelBarPct').textContent = Math.round(percent) + '%';
+}
+
+function fuelHideProgress() {
+  $('fuelLoading').classList.add('is-hidden');
+}
+
 function onFuelImportFile() {
   var input = $('fuelImportFile');
   var file = input.files && input.files[0];
@@ -629,28 +663,120 @@ function onFuelImportFile() {
   btn.disabled = true;
   btn.textContent = '解析中…';
 
+  fuelShowProgress(4, '正在加载解析组件…', file.name);
+
   fuelLoadXlsx()
     .then(function () {
+      fuelShowProgress(15, '正在读取文件…', file.name);
       return file.arrayBuffer();
     })
     .then(function (buffer) {
-      var wb = XLSX.read(new Uint8Array(buffer), { type: 'array' });
-      var rows = [];
-      wb.SheetNames.forEach(function (name) {
-        var sheetRows = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: true, defval: '' });
-        rows = rows.concat(fuelParseSheet(sheetRows));
+      fuelShowProgress(25, '正在解析工作簿…', file.name);
+      // 先让遮罩绘制出来，再做同步解析
+      return new Promise(function (resolve, reject) {
+        setTimeout(function () {
+          try {
+            resolve(XLSX.read(new Uint8Array(buffer), { type: 'array' }));
+          } catch (error) {
+            reject(new Error('表格格式无法识别'));
+          }
+        }, 40);
       });
+    })
+    .then(fuelCollectSheets)
+    .then(function (rows) {
       if (!rows.length) throw new Error('没识别到「司机 / 加油量 / 日期」这类数据');
       fuelImpRows = rows;
+      fuelShowProgress(100, '解析完成', '共 ' + rows.length + ' 条记录');
+      return new Promise(function (resolve) {
+        setTimeout(resolve, 260);
+      });
+    })
+    .then(function () {
+      fuelHideProgress();
       openFuelImport();
     })
     .catch(function (error) {
+      fuelHideProgress();
       toast(error && error.message ? error.message : '表格解析失败', 'error');
     })
     .then(function () {
       btn.disabled = false;
       btn.textContent = '导入表格';
     });
+}
+
+/** 逐行读取所有工作表，边读边推进进度，读完立刻解析该表 */
+function fuelCollectSheets(wb) {
+  return new Promise(function (resolve) {
+    var names = wb.SheetNames.slice();
+    var sheets = names.map(function (name) {
+      return wb.Sheets[name];
+    });
+    var ranges = sheets.map(function (sheet) {
+      return sheet && sheet['!ref'] ? XLSX.utils.decode_range(sheet['!ref']) : null;
+    });
+    var totalRows = 0;
+    ranges.forEach(function (range) {
+      if (range) totalRows += range.e.r - range.s.r + 1;
+    });
+    if (!totalRows) {
+      resolve([]);
+      return;
+    }
+
+    var all = [];
+    var doneRows = 0;
+    var sheetIndex = 0;
+
+    function nextSheet() {
+      if (sheetIndex >= names.length) {
+        resolve(all);
+        return;
+      }
+      var name = names[sheetIndex];
+      var sheet = sheets[sheetIndex];
+      var range = ranges[sheetIndex];
+      sheetIndex += 1;
+      if (!range) {
+        nextSheet();
+        return;
+      }
+
+      var rows = [];
+      var rowPtr = range.s.r;
+
+      function step() {
+        var startRow = rowPtr;
+        var endRow = Math.min(range.e.r, startRow + 199);
+        for (var r = startRow; r <= endRow; r += 1) {
+          var row = [];
+          for (var c = range.s.c; c <= range.e.c; c += 1) {
+            var cell = sheet[XLSX.utils.encode_cell({ r: r, c: c })];
+            row.push(cell && cell.v != null ? cell.v : '');
+          }
+          rows.push(row);
+        }
+        rowPtr = endRow + 1;
+        doneRows += endRow - startRow + 1;
+        fuelShowProgress(
+          25 + Math.round((doneRows / totalRows) * 55),
+          '正在解析工作表 ' + sheetIndex + ' / ' + names.length,
+          name + ' · 已读取 ' + doneRows + ' / ' + totalRows + ' 行'
+        );
+        if (rowPtr <= range.e.r) {
+          setTimeout(step, 0);
+          return;
+        }
+        all = all.concat(fuelParseSheet(rows));
+        nextSheet();
+      }
+
+      step();
+    }
+
+    nextSheet();
+  });
 }
 
 /** 在前 10 行里找表头，返回列位置 */
