@@ -7,6 +7,7 @@
 'use strict';
 
 var CACHE_NAME = 'driver-pay-page-v1';
+var META_KEY = './__page_meta';
 
 /* 安装：立即接管，不等旧标签页关闭 */
 self.addEventListener('install', function (event) {
@@ -69,7 +70,7 @@ self.addEventListener('fetch', function (event) {
             return caches.match('./');
           });
         }
-        refreshPage(request, cached);
+        checkForUpdate(request);
         return cached;
       })
     );
@@ -106,22 +107,54 @@ function fetchAndCache(request) {
   });
 }
 
-/** 后台拉取最新页面，内容有变化就更新缓存并通知页面 */
-function refreshPage(request, cached) {
-  fetch(request)
+/** 后台检查页面是否有更新：先发 HEAD 比对 ETag，变了才重新下载整页 */
+function checkForUpdate(request) {
+  var url = withStamp(request.url);
+  fetch(url, { method: 'HEAD', cache: 'no-store' })
     .then(function (response) {
       if (!response || !response.ok) return null;
-      var copy = response.clone();
-      return Promise.all([response.text(), cached.clone().text()]).then(function (texts) {
-        var changed = texts[0] !== texts[1];
-        return caches.open(CACHE_NAME).then(function (cache) {
-          return cache.put(request, copy);
-        }).then(function () {
-          if (changed) notifyUpdate();
+      var stamp = response.headers.get('etag') ||
+        response.headers.get('last-modified') ||
+        response.headers.get('content-length') || '';
+      if (!stamp) return refreshPage(request);
+      return caches.open(CACHE_NAME).then(function (cache) {
+        return cache.match(META_KEY).then(function (meta) {
+          var old = meta ? meta.headers.get('x-page-stamp') : '';
+          if (old === stamp) return null;
+          return refreshPage(request).then(function (result) {
+            if (!result) return null;
+            return cache.put(
+              META_KEY,
+              new Response('', { headers: { 'x-page-stamp': stamp } })
+            );
+          });
         });
       });
     })
     .catch(function () {});
+}
+
+/** 真正下载最新页面并写回缓存，返回是否成功 */
+function refreshPage(request) {
+  return fetch(withStamp(request.url), { cache: 'no-store' })
+    .then(function (response) {
+      if (!response || !response.ok) return false;
+      var copy = response.clone();
+      return caches.open(CACHE_NAME).then(function (cache) {
+        return cache.put(request, copy).then(function () {
+          notifyUpdate();
+          return true;
+        });
+      });
+    })
+    .catch(function () {
+      return false;
+    });
+}
+
+/** 加时间戳，绕开浏览器和 GitHub Pages 的 HTTP/CDN 缓存 */
+function withStamp(url) {
+  return url + (url.indexOf('?') < 0 ? '?' : '&') + '_bc=' + Date.now();
 }
 
 /** 通知已打开的页面：有新版本 */

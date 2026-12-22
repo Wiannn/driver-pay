@@ -65,10 +65,12 @@ distHtml = distHtml.replace(
 // ===== 5. 移除原始 <script src> 标签（JS 已合并内联，避免部署后请求不存在的文件） =====
 distHtml = distHtml.replace(/\s*<script\s+src="[^"]+\.js"[^>]*><\/script>/g, '');
 
-// ===== 6. 在 </body> 前插入合并后的 JS =====
+// ===== 6. 在 </body> 前插入构建版本 + 合并后的 JS =====
+// 版本号参与 Service Worker 注册地址，发版后浏览器能立刻拉到新 sw.js，不会卡在旧缓存
+const buildVersion = Date.now().toString(36);
 distHtml = distHtml.replace(
   /<\/body>/,
-  `<script>${minified.code}\n</script>\n</body>`
+  `<script>window.__BUILD_VERSION__ = '${buildVersion}';</script>\n<script>${minified.code}\n</script>\n</body>`
 );
 
 // ===== 7. 写回单文件 =====

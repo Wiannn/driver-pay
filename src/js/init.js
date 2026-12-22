@@ -90,7 +90,10 @@
       }
     });
     window.addEventListener('load', function () {
-      navigator.serviceWorker.register('./sw.js').catch(function () {});
+      var version = window.__BUILD_VERSION__ || '';
+      navigator.serviceWorker
+        .register('./sw.js' + (version ? '?v=' + version : ''))
+        .catch(function () {});
     });
   }
 
