@@ -119,6 +119,7 @@ definePage('boxcheck', {
 .bc-file { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #4a5568; background: #f6f8fc; border-radius: 6px; padding: 6px 8px; }
 .bc-file .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bc-file .mo { flex-shrink: 0; color: var(--muted); }
+.bc-file .cnt { flex-shrink: 0; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
 .bc-file .del { border: 0; background: none; color: #c2410c; cursor: pointer; font-family: inherit; font-size: 12px; padding: 0 2px; }
 
 .bc-summary { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; font-size: 13px; }
@@ -458,9 +459,11 @@ function renderBcUploads(client) {
     var files = bcFiles(client.id, cat.id);
     var count = Object.keys(bcUnionBoxes(client.id, cat.id)).length;
     var list = files.map(function (f, i) {
+      var n = (f.boxes || []).length;
       return '<div class="bc-file">' +
         '<span class="nm" title="' + esc(f.fileName) + '">' + esc(f.fileName) + '</span>' +
         (f.month ? '<span class="mo">' + esc(f.month) + '</span>' : '') +
+        '<span class="cnt">' + n + ' 箱</span>' +
         '<button type="button" class="del" data-del-cat="' + cat.id + '" data-del-index="' + i + '">删除</button>' +
         '</div>';
     }).join('');
