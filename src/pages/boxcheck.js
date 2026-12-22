@@ -65,6 +65,7 @@ definePage('boxcheck', {
         <button type="button" data-filter="missing">缺失</button>
         <button type="button" data-filter="dup">重复箱号</button>
         <button type="button" data-filter="invalid">校验位异常</button>
+        <button type="button" data-filter="flagged">异常勾选</button>
       </div>
       <div class="table-card">
         <div class="table-scroll">
@@ -219,6 +220,10 @@ definePage('boxcheck', {
       if (box.checked) flags[box.dataset.box] = 1;
       else delete flags[box.dataset.box];
       saveLocal();
+      if (bcState.filter === 'flagged') {
+        bcRefresh();
+        return;
+      }
       box.closest('tr').classList.toggle('is-abnormal', box.checked);
     });
 
@@ -439,6 +444,11 @@ function bcMatchFilter(r) {
   if (bcState.filter === 'missing') return r.status === 'missing';
   if (bcState.filter === 'dup') return r.dup.length > 0;
   if (bcState.filter === 'invalid') return !r.valid;
+  if (bcState.filter === 'flagged') {
+    var client = r.client || bcCurrentClient();
+    if (!client) return false;
+    return !!bcFlags(client)[r.box];
+  }
   return true;
 }
 
