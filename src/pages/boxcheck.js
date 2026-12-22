@@ -156,6 +156,9 @@ definePage('boxcheck', {
 .bc-bar > i { display: block; height: 100%; width: 0; border-radius: 99px; background: #2a5be0; transition: width .2s ease; }
 .bc-loading-note { margin-top: 8px; font-size: 11px; color: #9aa7b8; }
 .bc-flag { width: 54px; text-align: center; }
+.bc-note { min-width: 110px; max-width: 220px; cursor: text; }
+.bc-note:empty:hover::after { content: '双击填写'; color: #b6c0cd; font-size: 11px; }
+.bc-note-input { width: 100%; height: 26px; padding: 0 7px; border: 1px solid var(--primary); border-radius: 6px; font-family: inherit; font-size: 12.5px; outline: none; }
 .bc-flagbox { width: 15px; height: 15px; cursor: pointer; accent-color: #dc2626; }
 .bc-table tr.is-abnormal td { background: #fff6f6; }
 
@@ -206,6 +209,13 @@ definePage('boxcheck', {
       bcState.filter = btn.dataset.filter;
       bcState.page = 1;
       renderBoxCheck();
+    });
+
+    $('bcTbody').addEventListener('dblclick', function (e) {
+      var cell = e.target.closest('.bc-note');
+      if (!cell) return;
+      e.preventDefault();
+      editBcNote(cell);
     });
 
     $('bcUploads').addEventListener('click', bcUploadClick);
@@ -566,6 +576,56 @@ function bcFlags(client) {
   return client.flags;
 }
 
+/** 备注：按「客户 + 箱号」保存 */
+function bcNotes(client) {
+  if (!client.notes || typeof client.notes !== 'object') client.notes = {};
+  return client.notes;
+}
+
+/** 双击备注单元格进入编辑 */
+function editBcNote(cell) {
+  if (!cell || cell.querySelector('input')) return;
+  var client = bcClients().filter(function (c) { return c.id === cell.dataset.client; })[0];
+  if (!client) return;
+  var notes = bcNotes(client);
+  var code = cell.dataset.box;
+  var input = document.createElement('input');
+  input.type = 'text';
+  input.className = 'bc-note-input';
+  input.value = notes[code] || '';
+  cell.innerHTML = '';
+  cell.appendChild(input);
+  input.focus();
+  input.select();
+
+  var done = false;
+  function finish(save) {
+    if (done) return;
+    done = true;
+    if (save) {
+      var value = input.value.trim();
+      if (value) notes[code] = value;
+      else delete notes[code];
+      saveLocal();
+    }
+    var text = notes[code] || '';
+    cell.innerHTML = esc(text);
+    cell.title = text ? text : '双击编辑备注';
+  }
+
+  input.addEventListener('blur', function () { finish(true); });
+  input.addEventListener('keydown', function (event) {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      input.blur();
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      finish(false);
+    }
+  });
+}
+
 function bcSourceLabel(file) {
   if (!file) return '';
   return file.fileName || file.name || '';
@@ -641,9 +701,9 @@ function renderBcTable(client, rows) {
 
   $('bcThead').innerHTML = '<tr>' + (searching ? '<th>客户</th>' : '') + '<th>箱号</th>' +
     cats.map(function (c) { return '<th>' + c.name + '</th>'; }).join('') +
-    '<th>来源文件</th><th>状态</th><th>异常</th></tr>';
+    '<th>来源文件</th><th>状态</th><th>备注</th><th>异常</th></tr>';
 
-  var colspan = cats.length + 4 + (searching ? 1 : 0);
+  var colspan = cats.length + 5 + (searching ? 1 : 0);
 
   if (!list.length) {
     $('bcTbody').innerHTML = '<tr><td colspan="' + colspan +
@@ -694,12 +754,15 @@ function renderBcTable(client, rows) {
     }).join('\n');
 
     var flagged = !!bcFlags(rowClient)[r.box];
+    var note = bcNotes(rowClient)[r.box] || '';
 
     return '<tr' + (flagged ? ' class="is-abnormal"' : '') + '>' +
       (searching ? '<td>' + esc(rowClient.name) + '</td>' : '') +
       '<td>' + esc(r.box) + mark + dupMark + '</td>' + cells +
       '<td class="bc-src" title="' + esc(srcTip) + '">' + srcText + '</td>' +
       '<td><span class="badge ' + r.status + '">' + esc(bcStatusText(rowClient, r)) + '</span></td>' +
+      '<td class="bc-note" title="双击编辑备注" data-box="' + esc(r.box) +
+      '" data-client="' + esc(rowClient.id) + '">' + esc(note) + '</td>' +
       '<td class="bc-flag"><input type="checkbox" class="bc-flagbox" data-box="' + esc(r.box) +
       '" data-client="' + esc(rowClient.id) + '"' +
       (flagged ? ' checked' : '') + '></td></tr>';
@@ -1002,12 +1065,13 @@ function bcExport() {
   var cats = bcEnabledCats(client);
   var rows = bcAnalyze(client);
   var lines = [['箱号'].concat(cats.map(function (c) { return c.name; }))
-    .concat(['来源文件', '状态', '异常', '箱号校验'])];
+    .concat(['来源文件', '状态', '备注', '异常', '箱号校验'])];
 
   rows.forEach(function (r) {
     lines.push([r.box]
       .concat(cats.map(function (c) { return r.present.indexOf(c.id) >= 0 ? '有' : '无'; }))
       .concat([bcSourcePlain(r), bcStatusText(client, r),
+        bcNotes(client)[r.box] || '',
         bcFlags(client)[r.box] ? '是' : '否', r.valid ? '正常' : '校验位异常']));
   });
 
