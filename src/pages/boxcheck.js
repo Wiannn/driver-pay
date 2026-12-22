@@ -414,9 +414,35 @@ function bcRefresh() {
   if (!client) return;
 
   bcState.rows = bcAnalyze(client);
+  bcSortRows(bcState.rows);
   bcState.searchRows = bcState.keyword ? bcSearchRows() : null;
   renderBcSummary(client, bcState.rows);
   renderBcTable(client, bcState.rows);
+}
+
+/* 排序：先按来源文件（预录表优先，同一份文件的挨在一起），再按箱号 */
+function bcSourceSortKey(r) {
+  var byCat = {};
+  r.sources.forEach(function (s) {
+    var labels = [];
+    s.files.forEach(function (f) {
+      var label = bcSourceLabel(f);
+      if (label && labels.indexOf(label) < 0) labels.push(label);
+    });
+    byCat[s.id] = labels.sort().join('、');
+  });
+  return [byCat.quote || '', byCat.release || '', byCat.freight || '', byCat.yard || ''].join('|');
+}
+
+function bcSortRows(rows) {
+  rows.forEach(function (r) {
+    r._srcKey = bcSourceSortKey(r);
+  });
+  rows.sort(function (a, b) {
+    if (a._srcKey !== b._srcKey) return a._srcKey < b._srcKey ? -1 : 1;
+    if (a.box === b.box) return 0;
+    return a.box < b.box ? -1 : 1;
+  });
 }
 
 /* 跨全部客户按箱号搜索 */
