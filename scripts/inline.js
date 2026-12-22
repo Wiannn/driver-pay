@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { transformWithEsbuild } from 'vite';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(__dirname, '..');
@@ -30,6 +31,19 @@ for (const src of scriptSrcs) {
 }
 const mergedJs = jsChunks.join('\n');
 
+// 压缩 JS：只压空白和语法，不改标识符（各文件共用全局作用域，改名会互相引用不上）
+const minified = await transformWithEsbuild(mergedJs, 'app.js', {
+  loader: 'js',
+  target: 'es2018',
+  minifyWhitespace: true,
+  minifySyntax: true,
+  minifyIdentifiers: false,
+  legalComments: 'none',
+});
+console.log(
+  `[inline] 合并 JS: ${(mergedJs.length / 1024).toFixed(1)} KB → ${(minified.code.length / 1024).toFixed(1)} KB`
+);
+
 // ===== 3. 读 Vite 输出的 dist/index.html =====
 let distHtml = fs.readFileSync(path.join(distDir, 'index.html'), 'utf8');
 
@@ -54,29 +68,18 @@ distHtml = distHtml.replace(/\s*<script\s+src="[^"]+\.js"[^>]*><\/script>/g, '')
 // ===== 6. 在 </body> 前插入合并后的 JS =====
 distHtml = distHtml.replace(
   /<\/body>/,
-  `<script>${mergedJs}\n</script>\n</body>`
+  `<script>${minified.code}\n</script>\n</body>`
 );
 
 // ===== 7. 写回单文件 =====
 fs.writeFileSync(path.join(distDir, 'index.html'), distHtml, 'utf8');
 
-// ===== 8. 给 Service Worker 注入本次构建版本（每次发版换缓存名，旧缓存自动清掉） =====
-const swPath = path.join(distDir, 'sw.js');
-if (fs.existsSync(swPath)) {
-  const version = Date.now().toString(36);
-  const swCode = fs
-    .readFileSync(swPath, 'utf8')
-    .replace(/var CACHE_NAME = '[^']*';/, `var CACHE_NAME = 'driver-pay-${version}';`);
-  fs.writeFileSync(swPath, swCode, 'utf8');
-  console.log(`[inline] SW 缓存版本: driver-pay-${version}`);
-}
-
-// ===== 9. 清理 assets/ =====
+// ===== 8. 清理 assets/ =====
 const assetsDir = path.join(distDir, 'assets');
 if (fs.existsSync(assetsDir)) {
   fs.rmSync(assetsDir, { recursive: true });
 }
 
-// ===== 10. 报告 =====
+// ===== 9. 报告 =====
 const size = fs.statSync(path.join(distDir, 'index.html')).size;
 console.log(`[inline] ✓ 单文件就绪: dist/index.html  ${(size / 1024).toFixed(1)} KB  (CSS+${scriptSrcs.length}个JS 全部内联)`);

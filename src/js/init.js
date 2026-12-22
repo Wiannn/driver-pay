@@ -83,6 +83,12 @@
     if (!('serviceWorker' in navigator)) return;
     if (location.protocol !== 'https:' && location.protocol !== 'http:') return;
     if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) return;
+    // 后台发现页面有新版本时提示刷新
+    navigator.serviceWorker.addEventListener('message', function (event) {
+      if (event.data && event.data.type === 'page-updated') {
+        toast('发现新版本，刷新页面后生效');
+      }
+    });
     window.addEventListener('load', function () {
       navigator.serviceWorker.register('./sw.js').catch(function () {});
     });

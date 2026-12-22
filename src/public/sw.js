@@ -1,42 +1,50 @@
 /* 司机工资结算 · Service Worker
  * 页面构建成单文件，这里把整页缓存到本地：
- * - 页面本体：网络优先，但超过 1.2 秒未返回就直接显示缓存，网络结果后台写回
+ * - 页面本体：缓存优先，先秒开缓存页，再后台检查更新；有新版本时通知页面刷新
  * - 其它本站资源：缓存优先，后台静默更新
+ * - 缓存名固定，不随发版变化，避免发版后首次打开又要重新下载整页
  */
 'use strict';
 
-var CACHE_NAME = 'driver-pay-v1';
-var PAGE_URLS = ['./'];
+var CACHE_NAME = 'driver-pay-page-v1';
 
-/* 安装：预缓存页面，并立即接管，不等旧标签页关闭 */
+/* 安装：立即接管，不等旧标签页关闭 */
 self.addEventListener('install', function (event) {
-  event.waitUntil(
-    caches
-      .open(CACHE_NAME)
-      .then(function (cache) {
-        return cache.addAll(PAGE_URLS).catch(function () {});
-      })
-      .then(function () {
-        return self.skipWaiting();
-      })
-  );
+  event.waitUntil(self.skipWaiting());
 });
 
-/* 激活：清掉旧版本缓存 */
+/* 激活：把旧缓存里的页面迁移到当前缓存，再清掉旧缓存 */
 self.addEventListener('activate', function (event) {
   event.waitUntil(
     caches
       .keys()
       .then(function (keys) {
-        return Promise.all(
-          keys
-            .filter(function (key) {
-              return key !== CACHE_NAME;
-            })
-            .map(function (key) {
+        var olds = keys.filter(function (key) {
+          return key !== CACHE_NAME;
+        });
+        return caches.open(CACHE_NAME).then(function (cache) {
+          return cache.match('./').then(function (hasPage) {
+            if (hasPage) return;
+            // 迁移任意一个旧缓存里的页面，避免升级后第一次打开要重新下载整页
+            return olds.reduce(function (chain, key) {
+              return chain.then(function (done) {
+                if (done) return true;
+                return caches.match('./', { cacheName: key }).then(function (cached) {
+                  if (!cached) return false;
+                  return cache.put('./', cached).then(function () {
+                    return true;
+                  });
+                });
+              });
+            }, Promise.resolve(false));
+          });
+        }).then(function () {
+          return Promise.all(
+            olds.map(function (key) {
               return caches.delete(key);
             })
-        );
+          );
+        });
       })
       .then(function () {
         return self.clients.claim();
@@ -44,8 +52,7 @@ self.addEventListener('activate', function (event) {
   );
 });
 
-/* 取数据：页面导航「网络优先 + 缓存兜底」，网络超过 1.2 秒没回来就直接显示缓存，
- * 网络结果继续在后台写回缓存；其余本站资源缓存优先，同时后台更新缓存 */
+/* 取数据：页面缓存优先后台更新，其余本站资源缓存优先 */
 self.addEventListener('fetch', function (event) {
   var request = event.request;
   if (request.method !== 'GET') return;
@@ -54,7 +61,6 @@ self.addEventListener('fetch', function (event) {
   // 只接管本站资源，高德等外部接口交给浏览器自己处理
   if (url.origin !== self.location.origin) return;
 
-  // 页面本体：网络快则用最新版；网络慢就先显示缓存页，不让用户干等
   if (request.mode === 'navigate') {
     event.respondWith(
       caches.match(request, { ignoreSearch: true }).then(function (cached) {
@@ -63,15 +69,8 @@ self.addEventListener('fetch', function (event) {
             return caches.match('./');
           });
         }
-        var network = fetchAndCache(request).catch(function () {
-          return cached;
-        });
-        var fallback = new Promise(function (resolve) {
-          setTimeout(function () {
-            resolve(cached);
-          }, 1200);
-        });
-        return Promise.race([network, fallback]);
+        refreshPage(request, cached);
+        return cached;
       })
     );
     return;
@@ -104,5 +103,32 @@ function fetchAndCache(request) {
       });
     }
     return response;
+  });
+}
+
+/** 后台拉取最新页面，内容有变化就更新缓存并通知页面 */
+function refreshPage(request, cached) {
+  fetch(request)
+    .then(function (response) {
+      if (!response || !response.ok) return null;
+      var copy = response.clone();
+      return Promise.all([response.text(), cached.clone().text()]).then(function (texts) {
+        var changed = texts[0] !== texts[1];
+        return caches.open(CACHE_NAME).then(function (cache) {
+          return cache.put(request, copy);
+        }).then(function () {
+          if (changed) notifyUpdate();
+        });
+      });
+    })
+    .catch(function () {});
+}
+
+/** 通知已打开的页面：有新版本 */
+function notifyUpdate() {
+  self.clients.matchAll({ type: 'window' }).then(function (list) {
+    list.forEach(function (client) {
+      client.postMessage({ type: 'page-updated' });
+    });
   });
 }
