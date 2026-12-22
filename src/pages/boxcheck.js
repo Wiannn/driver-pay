@@ -24,6 +24,7 @@ var BC_HEAD_RE = /(箱号|柜号|集装箱号|container)/i;
 var bcState = { clientId: '', filter: 'all', keyword: '', rows: [], page: 1, busy: false };
 var BC_PAGE_SIZE = 30;
 var bcXlsxPromise = null;
+var bcHideTimer = null;
 
 definePage('boxcheck', {
   html: `
@@ -83,10 +84,16 @@ definePage('boxcheck', {
 
     <div class="bc-loading is-hidden" id="bcLoading">
       <div class="bc-loading-card">
-        <div class="bc-spinner"></div>
-        <div class="bc-loading-text" id="bcLoadingText">正在解析…</div>
-        <div class="bc-loading-sub" id="bcLoadingSub"></div>
+        <div class="bc-loading-head">
+          <div class="bc-spinner"></div>
+          <div class="bc-loading-title">
+            <div class="bc-loading-text" id="bcLoadingText">正在解析…</div>
+            <div class="bc-loading-sub" id="bcLoadingSub"></div>
+          </div>
+          <span class="bc-loading-pct" id="bcLoadingPct">0%</span>
+        </div>
         <div class="bc-bar"><i id="bcBarFill"></i></div>
+        <div class="bc-loading-note">后台解析中，可继续操作</div>
       </div>
     </div>
   `,
@@ -134,14 +141,18 @@ definePage('boxcheck', {
 .bc-dup-n { margin-left: 3px; color: #7c3aed; font-size: 11px; }
 .bc-src { font-size: 11.5px; color: #6b7280; line-height: 1.7; }
 .bc-src-item { display: inline-block; margin-right: 8px; white-space: nowrap; }
-.bc-loading { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(17, 24, 39, .28); }
-.bc-loading-card { width: 330px; background: #fff; border-radius: 14px; padding: 24px 26px 22px; text-align: center; box-shadow: 0 20px 46px rgba(15, 23, 42, .22); }
-.bc-spinner { width: 30px; height: 30px; margin: 0 auto 14px; border: 3px solid #e5e7eb; border-top-color: #2a5be0; border-radius: 50%; animation: bc-spin .8s linear infinite; }
+.bc-loading { position: fixed; right: 22px; bottom: 22px; z-index: 60; width: 320px; max-width: calc(100vw - 32px); pointer-events: none; }
+.bc-loading-card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 13px 15px 12px; box-shadow: 0 12px 32px rgba(15, 23, 42, .16); }
+.bc-loading-head { display: flex; align-items: flex-start; gap: 10px; }
+.bc-spinner { flex-shrink: 0; width: 18px; height: 18px; margin-top: 1px; border: 2.5px solid #e5e7eb; border-top-color: #2a5be0; border-radius: 50%; animation: bc-spin .8s linear infinite; }
 @keyframes bc-spin { to { transform: rotate(360deg); } }
-.bc-loading-text { font-size: 14px; font-weight: 600; color: #111827; }
-.bc-loading-sub { margin-top: 6px; min-height: 16px; font-size: 12px; color: #6b7280; word-break: break-all; }
-.bc-bar { height: 6px; margin-top: 15px; border-radius: 99px; background: #eef1f6; overflow: hidden; }
+.bc-loading-title { flex: 1; min-width: 0; }
+.bc-loading-text { font-size: 13px; font-weight: 600; color: #111827; }
+.bc-loading-sub { margin-top: 3px; font-size: 11.5px; color: #6b7280; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bc-loading-pct { flex-shrink: 0; font-size: 12.5px; font-weight: 600; color: var(--primary); font-variant-numeric: tabular-nums; }
+.bc-bar { height: 4px; margin-top: 10px; border-radius: 99px; background: #eef1f6; overflow: hidden; }
 .bc-bar > i { display: block; height: 100%; width: 0; border-radius: 99px; background: #2a5be0; transition: width .2s ease; }
+.bc-loading-note { margin-top: 8px; font-size: 11px; color: #9aa7b8; }
 .bc-flag { width: 54px; text-align: center; }
 .bc-flagbox { width: 15px; height: 15px; cursor: pointer; accent-color: #dc2626; }
 .bc-table tr.is-abnormal td { background: #fff6f6; }
@@ -162,7 +173,7 @@ definePage('boxcheck', {
   .bc-uploads { grid-template-columns: 1fr; }
   .bc-summary { font-size: 12.5px; }
   .bc-tabs button { padding: 0 10px; }
-  .bc-loading-card { width: auto; max-width: 88vw; padding: 20px 20px 18px; }
+  .bc-loading { right: 12px; bottom: 12px; left: 12px; width: auto; max-width: none; }
 }
   `,
 
@@ -783,7 +794,7 @@ function bcHandleFiles(catId, files) {
       bcSetFiles(clientId, catId, list);
       saveLocal();
     }
-    bcFinishParse();
+    bcFinishParse('解析完成');
     renderBoxCheck();
     if (added.length) toast('已添加 ' + added.length + ' 个文件');
   }).catch(function (err) {
@@ -792,18 +803,30 @@ function bcHandleFiles(catId, files) {
   });
 }
 
-function bcFinishParse() {
+function bcFinishParse(doneText) {
   bcState.busy = false;
-  bcHideProgress();
+  if (!doneText) {
+    bcHideProgress();
+    return;
+  }
+  $('bcLoadingText').textContent = doneText;
+  $('bcLoadingSub').textContent = '';
+  $('bcLoadingPct').textContent = '100%';
+  $('bcBarFill').style.width = '100%';
+  clearTimeout(bcHideTimer);
+  bcHideTimer = setTimeout(bcHideProgress, 1200);
 }
 
 function bcShowProgress(text, sub, percent) {
   var el = $('bcLoading');
   if (!el) return;
+  clearTimeout(bcHideTimer);
+  var value = Math.max(0, Math.min(100, percent || 0));
   el.classList.remove('is-hidden');
   $('bcLoadingText').textContent = text;
   $('bcLoadingSub').textContent = sub || '';
-  $('bcBarFill').style.width = Math.max(0, Math.min(100, percent || 0)) + '%';
+  $('bcLoadingPct').textContent = Math.round(value) + '%';
+  $('bcBarFill').style.width = value + '%';
 }
 
 function bcHideProgress() {
