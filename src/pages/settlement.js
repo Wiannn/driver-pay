@@ -604,15 +604,18 @@ function importBackup(event) {
       if (!confirm('恢复备份会覆盖当前所有数据，确定继续吗？')) return;
 
       toast('正在恢复数据...');
-      db = {
-        configs: parsed.configs || defaultDb().configs,
-        drivers: parsed.drivers,
-        routes: parsed.routes,
-        trips: parsed.trips,
-        fuel: parsed.fuel,
-        attendance: Array.isArray(parsed.attendance) ? parsed.attendance : [],
-        settle_manual: parsed.settle_manual && typeof parsed.settle_manual === 'object' ? parsed.settle_manual : {},
-      };
+      // 以 defaultDb 的字段为基准逐项覆盖，箱号核对（ship_clients / ship_docs）等字段一并恢复
+      var base = defaultDb();
+      var restored = {};
+      Object.keys(base).forEach(function (key) {
+        var fallback = base[key];
+        var value = parsed[key];
+        if (Array.isArray(fallback)) restored[key] = Array.isArray(value) ? value : fallback;
+        else if (fallback && typeof fallback === 'object') {
+          restored[key] = value && typeof value === 'object' && !Array.isArray(value) ? value : fallback;
+        } else restored[key] = value === undefined ? fallback : value;
+      });
+      db = restored;
       saveLocal();
       toast('备份已恢复');
       refreshData();
