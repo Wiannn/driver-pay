@@ -527,11 +527,16 @@ function bcFlags(client) {
   return client.flags;
 }
 
+function bcSourceLabel(file) {
+  if (!file) return '';
+  return file.month ? file.name + '（' + file.month + '）' : file.name;
+}
+
 function bcSourcePlain(row) {
   return row.sources.map(function (s) {
     var labels = [];
     s.files.forEach(function (f) {
-      var label = f.month || f.name;
+      var label = bcSourceLabel(f);
       if (labels.indexOf(label) < 0) labels.push(label);
     });
     return bcCatName(s.id) + ' ' + labels.join('、');
@@ -640,7 +645,7 @@ function renderBcTable(client, rows) {
     var srcText = r.sources.map(function (s) {
       var labels = [];
       s.files.forEach(function (f) {
-        var lb = f.month || f.name;
+        var lb = bcSourceLabel(f);
         if (labels.indexOf(lb) < 0) labels.push(lb);
       });
       return '<span class="bc-src-item">' + bcCatName(s.id) + ' ' + esc(labels.join('、')) + '</span>';
