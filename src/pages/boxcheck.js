@@ -475,7 +475,7 @@ function bcAnalyze(client) {
       (f.boxes || []).forEach(function (box) {
         counts[box] = (counts[box] || 0) + 1;
         if (!srcs[box]) srcs[box] = [];
-        srcs[box].push({ name: f.name, month: f.month || '' });
+        srcs[box].push({ name: f.fileName || f.name || '', month: f.month || '' });
       });
     });
     catMap[cat.id] = counts;
@@ -529,7 +529,7 @@ function bcFlags(client) {
 
 function bcSourceLabel(file) {
   if (!file) return '';
-  return file.month ? file.name + '（' + file.month + '）' : file.name;
+  return file.fileName || file.name || '';
 }
 
 function bcSourcePlain(row) {
@@ -651,7 +651,7 @@ function renderBcTable(client, rows) {
       return '<span class="bc-src-item">' + bcCatName(s.id) + ' ' + esc(labels.join('、')) + '</span>';
     }).join('');
     var srcTip = r.sources.map(function (s) {
-      return bcCatName(s.id) + '：' + s.files.map(function (f) { return f.name; }).join('、');
+      return bcCatName(s.id) + '：' + s.files.map(function (f) { return bcSourceLabel(f); }).join('、');
     }).join('\n');
 
     var flagged = !!bcFlags(rowClient)[r.box];
