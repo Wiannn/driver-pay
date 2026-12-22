@@ -31,13 +31,13 @@ for (const src of scriptSrcs) {
 }
 const mergedJs = jsChunks.join('\n');
 
-// 压缩 JS：只压空白和语法，不改标识符（各文件共用全局作用域，改名会互相引用不上）
+// 压缩 JS：顶层函数名保持不变（各文件共用全局作用域），只压局部的空白、语法和变量名
 const minified = await transformWithEsbuild(mergedJs, 'app.js', {
   loader: 'js',
   target: 'es2018',
   minifyWhitespace: true,
   minifySyntax: true,
-  minifyIdentifiers: false,
+  minifyIdentifiers: true,
   legalComments: 'none',
 });
 console.log(
