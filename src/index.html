@@ -127,6 +127,42 @@
     </div>
   </div>
 
+  <!-- ========== 箱号核对：归档弹窗 ========== -->
+  <div class="modal-mask is-hidden" id="bcArchiveModal">
+    <div class="modal modal-narrow">
+      <div class="modal-head">
+        <h3>归档当前客户</h3>
+        <button type="button" class="modal-close" id="bcArchiveClose">×</button>
+      </div>
+      <div class="modal-body">
+        <p class="cfg-hint" id="bcArchiveDesc"></p>
+        <label class="bc-arc-label" for="bcArchiveName">归档名称</label>
+        <input type="text" id="bcArchiveName" class="bc-name-input" maxlength="30">
+        <p class="cfg-hint">归档后该客户的上传文件、备注、异常勾选会移入归档库，工作区清空，之后可随时查看或恢复。</p>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" id="bcArchiveCancel">取消</button>
+        <button type="button" class="btn btn-primary" id="bcArchiveSave">归档</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== 箱号核对：归档库 ========== -->
+  <div class="modal-mask is-hidden" id="bcArcLibModal">
+    <div class="modal modal-arc-lib">
+      <div class="modal-head">
+        <h3>归档库</h3>
+        <button type="button" class="modal-close" id="bcArcLibClose">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="bc-arc-list" id="bcArcList"></div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" id="bcArcLibDone">关闭</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ========== 司机管理弹窗 ========== -->
   <div class="modal-mask is-hidden" id="driversModal">
     <div class="modal modal-drivers">

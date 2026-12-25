@@ -21,7 +21,7 @@ var BC_BOX_RE = /[A-Z]{4}\s?\d{7}/g;
 /* 表头识别：箱号 / 柜号 / 集装箱号 / Container No. */
 var BC_HEAD_RE = /(箱号|柜号|集装箱号|container)/i;
 
-var bcState = { clientId: '', filter: 'all', keyword: '', rows: [], page: 1, busy: false };
+var bcState = { clientId: '', filter: 'all', keyword: '', rows: [], page: 1, busy: false, archiveId: '' };
 var BC_PAGE_SIZE = 16;
 var bcXlsxPromise = null;
 var bcHideTimer = null;
@@ -40,7 +40,7 @@ definePage('boxcheck', {
       </div>
     </div>
 
-    <div class="bc-toolbar">
+    <div class="bc-toolbar" id="bcToolbar">
       <div class="bc-field">
         <label for="bcClientSelect">客户</label>
         <select id="bcClientSelect"></select>
@@ -49,15 +49,24 @@ definePage('boxcheck', {
         <label for="bcSearch">搜索箱号</label>
         <input type="search" id="bcSearch" placeholder="输入完整或部分箱号，搜索全部客户">
       </div>
-      <button type="button" class="btn btn-ghost" id="bcClientAdd">新增客户</button>
-      <button type="button" class="btn btn-ghost" id="bcClientConfig">配置类别</button>
-      <button type="button" class="btn btn-ghost" id="bcClientRename">重命名</button>
-      <button type="button" class="btn btn-ghost" id="bcClientDelete">删除</button>
+      <button type="button" class="btn btn-ghost bc-work-only" id="bcClientAdd">新增客户</button>
+      <button type="button" class="btn btn-ghost bc-work-only" id="bcClientConfig">配置类别</button>
+      <button type="button" class="btn btn-ghost bc-work-only" id="bcClientRename">重命名</button>
+      <button type="button" class="btn btn-ghost bc-work-only" id="bcClientDelete">删除</button>
+      <button type="button" class="btn btn-ghost bc-work-only" id="bcArchiveBtn">归档</button>
+      <button type="button" class="btn btn-ghost" id="bcArcLibBtn">归档库</button>
     </div>
 
     <div class="bc-empty is-hidden" id="bcEmpty">还没有客户。先点「新增客户」，再上传他名下的表。</div>
 
     <div class="bc-body is-hidden" id="bcBody">
+      <div class="bc-arc-banner is-hidden" id="bcArcBanner">
+        <div class="bc-arc-info">
+          <strong id="bcArcTitle"></strong>
+          <span class="bc-arc-meta" id="bcArcMeta"></span>
+        </div>
+        <button type="button" class="btn btn-ghost" id="bcArcExit">退出归档</button>
+      </div>
       <div class="bc-uploads" id="bcUploads"></div>
       <div class="bc-summary" id="bcSummary"></div>
       <div class="bc-tabs" id="bcTabs">
@@ -158,12 +167,33 @@ definePage('boxcheck', {
 .bc-flag { width: 54px; text-align: center; }
 .bc-note { min-width: 110px; max-width: 220px; cursor: text; }
 .bc-note:empty:hover::after { content: '双击填写'; color: #b6c0cd; font-size: 11px; }
+.bc-note.is-readonly { cursor: default; }
+.bc-note.is-readonly:empty:hover::after { content: ''; }
 .bc-note-input { width: 100%; height: 26px; padding: 0 7px; border: 1px solid var(--primary); border-radius: 6px; font-family: inherit; font-size: 12.5px; outline: none; }
 .bc-flagbox { width: 15px; height: 15px; cursor: pointer; accent-color: #dc2626; }
 .bc-table tr.is-abnormal td { background: #fff6f6; }
 
 .bc-cat-list { display: flex; flex-direction: column; gap: 10px; margin: 6px 0 4px; }
 .bc-cat-item { display: flex; align-items: center; gap: 8px; font-size: 13.5px; }
+
+.bc-toolbar.is-archive .bc-work-only { display: none; }
+.bc-arc-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: #fff8e6; border: 1px solid #f1dfb2; border-radius: 12px; padding: 12px 16px; margin-bottom: 14px; }
+.bc-arc-info { display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: #6b4e14; }
+.bc-arc-info strong { font-weight: 600; }
+.bc-arc-meta { font-size: 11.5px; color: #9a7c43; }
+.bc-arc-label { display: block; font-size: 12px; color: var(--muted); margin: 12px 0 6px; }
+.modal-arc-lib { width: 580px; }
+.bc-arc-list { display: flex; flex-direction: column; gap: 8px; max-height: 52vh; overflow: auto; }
+.bc-arc-item { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: #fbfcfe; }
+.bc-arc-item-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.bc-arc-item-title { font-size: 13.5px; font-weight: 600; color: var(--ink); }
+.bc-arc-item-meta { font-size: 11.5px; color: var(--muted); }
+.bc-arc-item-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.bc-arc-btn { height: 27px; padding: 0 11px; border: 1px solid var(--line); border-radius: 7px; background: #fff; color: #334155; font-family: inherit; font-size: 12px; cursor: pointer; }
+.bc-arc-btn:hover { border-color: var(--primary); color: var(--primary); }
+.bc-arc-btn.danger { color: #c2410c; }
+.bc-arc-btn.danger:hover { border-color: #c2410c; }
+.bc-arc-empty { padding: 28px 0; text-align: center; color: var(--muted); font-size: 13px; }
 
 .modal-narrow { width: 420px; }
 .bc-name-input { width: 100%; height: 38px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; font-family: inherit; font-size: 14px; outline: none; }
@@ -179,11 +209,14 @@ definePage('boxcheck', {
   .bc-summary { font-size: 12.5px; }
   .bc-tabs button { padding: 0 10px; }
   .bc-loading { right: 12px; bottom: 12px; left: 12px; width: auto; max-width: none; }
+  .bc-arc-banner { flex-direction: column; align-items: flex-start; }
+  .bc-arc-list { max-height: 56vh; }
 }
   `,
 
   init: function () {
     $('bcClientSelect').addEventListener('change', function () {
+      bcState.archiveId = '';
       bcState.clientId = this.value;
       bcState.filter = 'all';
       bcState.page = 1;
@@ -199,6 +232,23 @@ definePage('boxcheck', {
     $('bcClientDelete').addEventListener('click', bcDeleteClient);
     $('bcClientConfig').addEventListener('click', bcOpenConfig);
     $('bcExportBtn').addEventListener('click', bcExport);
+    $('bcArchiveBtn').addEventListener('click', bcOpenArchiveModal);
+    $('bcArcLibBtn').addEventListener('click', bcOpenArcLib);
+    $('bcArcExit').addEventListener('click', bcExitArchive);
+
+    $('bcArchiveClose').addEventListener('click', bcCloseArchiveModal);
+    $('bcArchiveCancel').addEventListener('click', bcCloseArchiveModal);
+    $('bcArchiveSave').addEventListener('click', bcSaveArchive);
+    $('bcArchiveModal').addEventListener('click', function (e) {
+      if (e.target.id === 'bcArchiveModal') bcCloseArchiveModal();
+    });
+
+    $('bcArcLibClose').addEventListener('click', bcCloseArcLib);
+    $('bcArcLibDone').addEventListener('click', bcCloseArcLib);
+    $('bcArcLibModal').addEventListener('click', function (e) {
+      if (e.target.id === 'bcArcLibModal') bcCloseArcLib();
+    });
+    $('bcArcList').addEventListener('click', bcArcListClick);
 
     $('bcPrevBtn').addEventListener('click', function () { bcGotoPage(bcState.page - 1); });
     $('bcNextBtn').addEventListener('click', function () { bcGotoPage(bcState.page + 1); });
@@ -224,6 +274,11 @@ definePage('boxcheck', {
     $('bcTbody').addEventListener('change', function (e) {
       var box = e.target.closest('.bc-flagbox');
       if (!box) return;
+      if (bcCurrentArchive()) {
+        box.checked = !box.checked;
+        toast('归档为只读，恢复回工作区后才能修改', 'error');
+        return;
+      }
       var clientId = box.dataset.client || bcState.clientId;
       var client = bcClients().filter(function (c) { return c.id === clientId; })[0];
       if (!client) return;
@@ -258,7 +313,9 @@ definePage('boxcheck', {
     document.addEventListener('keydown', function (e) {
       if (e.key !== 'Escape') return;
       if (!$('bcConfigModal').classList.contains('is-hidden')) { bcCloseConfig(); return; }
-      if (!$('bcNameModal').classList.contains('is-hidden')) bcCloseNameModal();
+      if (!$('bcNameModal').classList.contains('is-hidden')) { bcCloseNameModal(); return; }
+      if (!$('bcArchiveModal').classList.contains('is-hidden')) { bcCloseArchiveModal(); return; }
+      if (!$('bcArcLibModal').classList.contains('is-hidden')) bcCloseArcLib();
     });
   },
 });
@@ -361,8 +418,8 @@ function bcDeleteClient() {
 
 /* ================= 上传文件存取 ================= */
 
-function bcFiles(clientId, catId) {
-  var docs = db.ship_docs || (db.ship_docs = {});
+function bcFiles(clientId, catId, docs) {
+  docs = docs || bcActiveDocs();
   var list = docs[clientId + '|' + catId];
   return Array.isArray(list) ? list : [];
 }
@@ -373,9 +430,40 @@ function bcSetFiles(clientId, catId, list) {
   else delete docs[clientId + '|' + catId];
 }
 
-function bcUnionBoxes(clientId, catId) {
+/* ================= 归档 ================= */
+
+function bcArchives() {
+  if (!Array.isArray(db.ship_archives)) db.ship_archives = [];
+  return db.ship_archives;
+}
+
+function bcCurrentArchive() {
+  if (!bcState.archiveId) return null;
+  return bcArchives().filter(function (a) { return a.id === bcState.archiveId; })[0] || null;
+}
+
+/* 当前显示的数据来源：归档视图读归档，工作区读 db */
+function bcActiveDocs() {
+  var arc = bcCurrentArchive();
+  return arc ? arc.docs : (db.ship_docs || (db.ship_docs = {}));
+}
+
+/* 当前显示的客户：归档视图用归档快照里的客户 */
+function bcViewClient() {
+  var arc = bcCurrentArchive();
+  return arc ? arc.client : bcCurrentClient();
+}
+
+function bcExitArchive() {
+  bcState.archiveId = '';
+  bcState.filter = 'all';
+  bcState.page = 1;
+  renderBoxCheck();
+}
+
+function bcUnionBoxes(clientId, catId, docs) {
   var set = {};
-  bcFiles(clientId, catId).forEach(function (f) {
+  bcFiles(clientId, catId, docs).forEach(function (f) {
     (f.boxes || []).forEach(function (b) { set[b] = true; });
   });
   return set;
@@ -385,23 +473,44 @@ function bcUnionBoxes(clientId, catId) {
 
 function renderBoxCheck() {
   var clients = bcClients();
+  var arc = bcCurrentArchive();
   var select = $('bcClientSelect');
+
+  if (!clients.some(function (c) { return c.id === bcState.clientId; })) {
+    bcState.clientId = clients.length ? clients[0].id : '';
+  }
+  select.innerHTML = clients.length
+    ? clients.map(function (c) {
+      return '<option value="' + c.id + '">' + esc(c.name) + '</option>';
+    }).join('')
+    : '<option value="">（无客户）</option>';
+  select.value = bcState.clientId;
+
+  // 归档视图：只读展示归档快照，不显示上传区
+  if (arc) {
+    $('bcEmpty').classList.add('is-hidden');
+    $('bcBody').classList.remove('is-hidden');
+    $('bcArcBanner').classList.remove('is-hidden');
+    $('bcToolbar').classList.add('is-archive');
+    $('bcUploads').classList.add('is-hidden');
+    $('bcArcTitle').textContent = '归档：' + arc.label + ' · ' + arc.client.name;
+    $('bcArcMeta').textContent = '归档于 ' + bcArcDate(arc.createdAt) + '，只读，可导出或恢复回工作区';
+    $('bcSearch').placeholder = '在归档中搜索箱号';
+    bcRefresh();
+    return;
+  }
+
+  $('bcArcBanner').classList.add('is-hidden');
+  $('bcToolbar').classList.remove('is-archive');
+  $('bcUploads').classList.remove('is-hidden');
+  $('bcSearch').placeholder = '输入完整或部分箱号，搜索全部客户';
 
   if (!clients.length) {
     bcState.clientId = '';
-    select.innerHTML = '<option value="">（无客户）</option>';
     $('bcEmpty').classList.remove('is-hidden');
     $('bcBody').classList.add('is-hidden');
     return;
   }
-
-  if (!clients.some(function (c) { return c.id === bcState.clientId; })) {
-    bcState.clientId = clients[0].id;
-  }
-  select.innerHTML = clients.map(function (c) {
-    return '<option value="' + c.id + '">' + esc(c.name) + '</option>';
-  }).join('');
-  select.value = bcState.clientId;
 
   $('bcEmpty').classList.add('is-hidden');
   $('bcBody').classList.remove('is-hidden');
@@ -420,7 +529,7 @@ function renderBoxCheck() {
 
 /* 重新计算并渲染统计与表格（上传、搜索、筛选、翻页共用） */
 function bcRefresh() {
-  var client = bcCurrentClient();
+  var client = bcViewClient();
   if (!client) return;
 
   bcState.rows = bcAnalyze(client);
@@ -458,6 +567,20 @@ function bcSortRows(rows) {
 /* 跨全部客户按箱号搜索 */
 function bcSearchRows() {
   var list = [];
+  var arc = bcCurrentArchive();
+
+  // 归档视图：只在归档内搜索
+  if (arc) {
+    bcAnalyze(arc.client, arc.docs).forEach(function (r) {
+      if (r.box.indexOf(bcState.keyword) >= 0) {
+        r.client = arc.client;
+        list.push(r);
+      }
+    });
+    list.sort(function (a, b) { return a.box < b.box ? -1 : 1; });
+    return list;
+  }
+
   bcClients().forEach(function (c) {
     if (!Array.isArray(c.cats) || c.cats.length < 2) {
       c.cats = SHIP_CATS.map(function (x) { return x.id; });
@@ -482,7 +605,7 @@ function bcMatchFilter(r) {
   if (bcState.filter === 'dup') return r.dup.length > 0;
   if (bcState.filter === 'invalid') return !r.valid;
   if (bcState.filter === 'flagged') {
-    var client = r.client || bcCurrentClient();
+    var client = r.client || bcViewClient();
     if (!client) return false;
     return !!bcFlags(client)[r.box];
   }
@@ -512,7 +635,7 @@ function renderBcUploads(client) {
   }).join('');
 }
 
-function bcAnalyze(client) {
+function bcAnalyze(client, docs) {
   var cats = bcEnabledCats(client);
   var catMap = {};
   var srcMap = {};
@@ -520,7 +643,7 @@ function bcAnalyze(client) {
   cats.forEach(function (cat) {
     var counts = {};
     var srcs = {};
-    bcFiles(client.id, cat.id).forEach(function (f) {
+    bcFiles(client.id, cat.id, docs).forEach(function (f) {
       (f.boxes || []).forEach(function (box) {
         counts[box] = (counts[box] || 0) + 1;
         if (!srcs[box]) srcs[box] = [];
@@ -585,6 +708,10 @@ function bcNotes(client) {
 /** 双击备注单元格进入编辑 */
 function editBcNote(cell) {
   if (!cell || cell.querySelector('input')) return;
+  if (bcCurrentArchive()) {
+    toast('归档为只读，恢复回工作区后才能修改', 'error');
+    return;
+  }
   var client = bcClients().filter(function (c) { return c.id === cell.dataset.client; })[0];
   if (!client) return;
   var notes = bcNotes(client);
@@ -650,7 +777,8 @@ function renderBcSummary(client, rows) {
   // 搜索时展示全部客户的命中情况，不显示单个客户的统计
   if (bcState.keyword) {
     var all = bcState.searchRows || [];
-    var html = '<span class="pill info">全部客户匹配「' + esc(bcState.keyword) +
+    var scope = bcCurrentArchive() ? '归档内' : '全部客户';
+    var html = '<span class="pill info">' + scope + '匹配「' + esc(bcState.keyword) +
       '」 <strong>' + all.length + '</strong> 条</span>';
     if (bcState.filter !== 'all') {
       html += '<span class="pill">当前筛选 <strong>' + all.filter(bcMatchFilter).length + '</strong> 条</span>';
@@ -699,11 +827,13 @@ function renderBcTable(client, rows) {
     cats = bcEnabledCats(client);
   }
 
-  $('bcThead').innerHTML = '<tr>' + (searching ? '<th>客户</th>' : '') + '<th>箱号</th>' +
+  var showClient = searching && !bcCurrentArchive();
+
+  $('bcThead').innerHTML = '<tr>' + (showClient ? '<th>客户</th>' : '') + '<th>箱号</th>' +
     cats.map(function (c) { return '<th>' + c.name + '</th>'; }).join('') +
     '<th>来源文件</th><th>状态</th><th>备注</th><th>异常</th></tr>';
 
-  var colspan = cats.length + 5 + (searching ? 1 : 0);
+  var colspan = cats.length + 5 + (showClient ? 1 : 0);
 
   if (!list.length) {
     $('bcTbody').innerHTML = '<tr><td colspan="' + colspan +
@@ -755,17 +885,19 @@ function renderBcTable(client, rows) {
 
     var flagged = !!bcFlags(rowClient)[r.box];
     var note = bcNotes(rowClient)[r.box] || '';
+    var readonly = !!bcCurrentArchive();
 
     return '<tr' + (flagged ? ' class="is-abnormal"' : '') + '>' +
-      (searching ? '<td>' + esc(rowClient.name) + '</td>' : '') +
+      (showClient ? '<td>' + esc(rowClient.name) + '</td>' : '') +
       '<td>' + esc(r.box) + mark + dupMark + '</td>' + cells +
       '<td class="bc-src" title="' + esc(srcTip) + '">' + srcText + '</td>' +
       '<td><span class="badge ' + r.status + '">' + esc(bcStatusText(rowClient, r)) + '</span></td>' +
-      '<td class="bc-note" title="双击编辑备注" data-box="' + esc(r.box) +
+      '<td class="bc-note' + (readonly ? ' is-readonly' : '') + '" title="' +
+      (readonly ? '归档只读' : '双击编辑备注') + '" data-box="' + esc(r.box) +
       '" data-client="' + esc(rowClient.id) + '">' + esc(note) + '</td>' +
       '<td class="bc-flag"><input type="checkbox" class="bc-flagbox" data-box="' + esc(r.box) +
       '" data-client="' + esc(rowClient.id) + '"' +
-      (flagged ? ' checked' : '') + '></td></tr>';
+      (flagged ? ' checked' : '') + (readonly ? ' disabled' : '') + '></td></tr>';
   }).join('');
 
   bcUpdatePager(list.length, totalPages);
@@ -783,7 +915,7 @@ function bcUpdatePager(total, totalPages) {
 
 function bcGotoPage(page) {
   bcState.page = page;
-  var client = bcCurrentClient();
+  var client = bcViewClient();
   if (client) renderBcTable(client, bcState.rows);
 }
 
@@ -827,6 +959,215 @@ function bcSaveConfig() {
   bcCloseConfig();
   renderBoxCheck();
   toast('配置已保存');
+}
+
+/* ================= 归档操作 ================= */
+
+function bcArcDate(ts) {
+  if (!ts) return '';
+  var d = new Date(ts);
+  function pad(n) { return n < 10 ? '0' + n : '' + n; }
+  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) +
+    ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+}
+
+/* 取出该客户工作区的全部上传文件（引用即可，随后会从工作区移除） */
+function bcArchiveSnapshot(client) {
+  var docs = db.ship_docs || {};
+  var picked = {};
+  Object.keys(docs).forEach(function (key) {
+    if (key.indexOf(client.id + '|') === 0) picked[key] = docs[key];
+  });
+  return picked;
+}
+
+function bcArchiveStats(docs) {
+  docs = docs || {};
+  var files = 0;
+  var unique = {};
+  Object.keys(docs).forEach(function (key) {
+    (docs[key] || []).forEach(function (f) {
+      files++;
+      (f.boxes || []).forEach(function (b) { unique[b] = 1; });
+    });
+  });
+  return { files: files, unique: Object.keys(unique).length };
+}
+
+function bcOpenArchiveModal() {
+  if (bcCurrentArchive()) { toast('请先退出归档视图'); return; }
+  var client = bcCurrentClient();
+  if (!client) { toast('请先新增客户', 'error'); return; }
+
+  var docs = bcArchiveSnapshot(client);
+  var stats = bcArchiveStats(docs);
+  if (!stats.files) {
+    toast('「' + client.name + '」还没有上传任何表格', 'error');
+    return;
+  }
+
+  // 归档名默认取文件里最近的年份
+  var months = [];
+  Object.keys(docs).forEach(function (key) {
+    (docs[key] || []).forEach(function (f) { if (f.month) months.push(f.month); });
+  });
+  months.sort();
+  var year = months.length ? months[months.length - 1].slice(0, 4) : String(new Date().getFullYear());
+
+  $('bcArchiveDesc').textContent = '客户「' + client.name + '」：' + stats.files +
+    ' 个文件，' + stats.unique + ' 个箱号。归档后工作区清空，之后可在归档库查看、导出或恢复。';
+  $('bcArchiveName').value = year + '年';
+  $('bcArchiveModal').classList.remove('is-hidden');
+  $('bcArchiveName').focus();
+  $('bcArchiveName').select();
+}
+
+function bcCloseArchiveModal() {
+  $('bcArchiveModal').classList.add('is-hidden');
+}
+
+function bcSaveArchive() {
+  var client = bcCurrentClient();
+  if (!client) return;
+  var label = $('bcArchiveName').value.trim();
+  if (!label) { toast('请输入归档名称', 'error'); return; }
+
+  var docs = bcArchiveSnapshot(client);
+  if (!Object.keys(docs).length) { toast('没有可归档的文件', 'error'); return; }
+
+  bcArchives().push({
+    id: 'a' + Date.now(),
+    label: label,
+    createdAt: Date.now(),
+    client: {
+      id: client.id,
+      name: client.name,
+      cats: (client.cats || []).slice(),
+      flags: client.flags || {},
+      notes: client.notes || {},
+    },
+    docs: docs,
+  });
+
+  // 清空该客户的工作区（保留客户与类别配置）
+  var allDocs = db.ship_docs || {};
+  Object.keys(allDocs).forEach(function (key) {
+    if (key.indexOf(client.id + '|') === 0) delete allDocs[key];
+  });
+  client.flags = {};
+  client.notes = {};
+
+  saveLocal();
+  bcCloseArchiveModal();
+  bcState.filter = 'all';
+  bcState.page = 1;
+  renderBoxCheck();
+  toast('已归档到「' + label + '」');
+}
+
+function bcOpenArcLib() {
+  renderBcArcList();
+  $('bcArcLibModal').classList.remove('is-hidden');
+}
+
+function bcCloseArcLib() {
+  $('bcArcLibModal').classList.add('is-hidden');
+}
+
+function renderBcArcList() {
+  var list = bcArchives().slice().sort(function (a, b) { return b.createdAt - a.createdAt; });
+  if (!list.length) {
+    $('bcArcList').innerHTML = '<div class="bc-arc-empty">还没有归档。点「归档」可把当前客户的整年数据存入这里。</div>';
+    return;
+  }
+  $('bcArcList').innerHTML = list.map(function (a) {
+    var stats = bcArchiveStats(a.docs);
+    var name = a.client ? a.client.name : '';
+    return '<div class="bc-arc-item">' +
+      '<div class="bc-arc-item-top">' +
+      '<span class="bc-arc-item-title">' + esc(a.label) + ' · ' + esc(name) + '</span>' +
+      '<span class="bc-arc-item-meta">' + bcArcDate(a.createdAt) + '</span>' +
+      '</div>' +
+      '<div class="bc-arc-item-meta">' + stats.files + ' 个文件 · ' + stats.unique + ' 个箱号</div>' +
+      '<div class="bc-arc-item-acts">' +
+      '<button type="button" class="bc-arc-btn" data-act="view" data-id="' + a.id + '">查看</button>' +
+      '<button type="button" class="bc-arc-btn" data-act="export" data-id="' + a.id + '">导出 CSV</button>' +
+      '<button type="button" class="bc-arc-btn" data-act="restore" data-id="' + a.id + '">恢复到工作区</button>' +
+      '<button type="button" class="bc-arc-btn danger" data-act="del" data-id="' + a.id + '">删除</button>' +
+      '</div></div>';
+  }).join('');
+}
+
+function bcArcListClick(e) {
+  var btn = e.target.closest('[data-act]');
+  if (!btn) return;
+  var arc = bcArchives().filter(function (a) { return a.id === btn.dataset.id; })[0];
+  if (!arc) return;
+  var act = btn.dataset.act;
+  if (act === 'view') bcViewArchive(arc);
+  else if (act === 'export') bcExport(arc);
+  else if (act === 'restore') bcRestoreArchive(arc);
+  else if (act === 'del') bcDeleteArchive(arc);
+}
+
+function bcViewArchive(arc) {
+  bcState.archiveId = arc.id;
+  bcState.clientId = arc.client.id;
+  bcState.filter = 'all';
+  bcState.keyword = '';
+  bcState.page = 1;
+  $('bcSearch').value = '';
+  bcCloseArcLib();
+  renderBoxCheck();
+}
+
+function bcRestoreArchive(arc) {
+  var target = bcClients().filter(function (c) { return c.id === arc.client.id; })[0] || null;
+  var name = target ? target.name : arc.client.name;
+  if (!confirm('恢复会把归档「' + arc.label + '」的文件、备注、异常勾选放回「' + name +
+    '」的工作区，并覆盖该客户现有的数据。\n归档本身会从归档库移出，确定继续吗？')) return;
+
+  if (!target) {
+    target = { id: arc.client.id, name: arc.client.name, cats: (arc.client.cats || []).slice() };
+    bcClients().push(target);
+  }
+
+  var docs = db.ship_docs || (db.ship_docs = {});
+  Object.keys(docs).forEach(function (key) {
+    if (key.indexOf(target.id + '|') === 0) delete docs[key];
+  });
+  Object.keys(arc.docs || {}).forEach(function (key) { docs[key] = arc.docs[key]; });
+
+  target.cats = (arc.client.cats || []).slice();
+  target.flags = arc.client.flags || {};
+  target.notes = arc.client.notes || {};
+
+  db.ship_archives = bcArchives().filter(function (a) { return a.id !== arc.id; });
+  bcState.archiveId = '';
+  bcState.clientId = target.id;
+  bcState.filter = 'all';
+  bcState.keyword = '';
+  $('bcSearch').value = '';
+
+  saveLocal();
+  bcCloseArcLib();
+  renderBoxCheck();
+  toast('已恢复到工作区');
+}
+
+function bcDeleteArchive(arc) {
+  if (!confirm('删除归档「' + arc.label + ' · ' + (arc.client ? arc.client.name : '') +
+    '」？删除后无法恢复。')) return;
+  db.ship_archives = bcArchives().filter(function (a) { return a.id !== arc.id; });
+  if (bcState.archiveId === arc.id) {
+    bcState.archiveId = '';
+    bcState.filter = 'all';
+    bcState.page = 1;
+  }
+  saveLocal();
+  renderBcArcList();
+  renderBoxCheck();
+  toast('归档已删除');
 }
 
 /* ================= 文件解析 ================= */
@@ -1058,12 +1399,14 @@ function bcValidBox(code) {
 
 /* ================= 导出 ================= */
 
-function bcExport() {
-  var client = bcCurrentClient();
+function bcExport(arc) {
+  // 作为按钮事件回调时会传入事件对象，这里只接受真正的归档数据
+  arc = arc && arc.client && arc.docs ? arc : bcCurrentArchive();
+  var client = arc ? arc.client : bcCurrentClient();
   if (!client) { toast('还没有客户', 'error'); return; }
 
   var cats = bcEnabledCats(client);
-  var rows = bcAnalyze(client);
+  var rows = bcAnalyze(client, arc ? arc.docs : null);
   var lines = [['箱号'].concat(cats.map(function (c) { return c.name; }))
     .concat(['来源文件', '状态', '备注', '异常', '箱号校验'])];
 
@@ -1082,7 +1425,7 @@ function bcExport() {
   var blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
   var link = document.createElement('a');
   link.href = URL.createObjectURL(blob);
-  link.download = '箱号核对_' + client.name + '_' + todayString() + '.csv';
+  link.download = '箱号核对_' + client.name + '_' + (arc ? arc.label : todayString()) + '.csv';
   link.click();
   setTimeout(function () { URL.revokeObjectURL(link.href); }, 1000);
 }

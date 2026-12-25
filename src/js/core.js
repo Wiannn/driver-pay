@@ -287,6 +287,8 @@
       // 箱号核对：客户列表 [{id, name, cats:[], loose}] 与上传记录 { '客户id|类别': [文件] }
       ship_clients: [],
       ship_docs: {},
+      // 箱号核对归档：[{ id, label, createdAt, client:{id,name,cats,flags,notes}, docs:{ '客户id|类别': [文件] } }]
+      ship_archives: [],
     };
   }
 
